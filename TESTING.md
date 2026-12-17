@@ -1,0 +1,93 @@
+# TESTING.md — SkyLedger
+
+## Verification levels used in this project
+1. Code reviewed (by Claude).
+2. Build executed successfully (by you, unless stated otherwise).
+3. Minecraft launch verified (by you).
+4. Feature tested by you.
+
+A feature is never called complete on level 1 alone.
+
+## Requirements
+- JDK 25 (check with `java -version`; it must report 25 or higher).
+- Minecraft 26.2 with Fabric Loader 0.19.3 or newer and Fabric API for 26.2 in your mods folder, for the manual install.
+- Git, and Gradle only if you choose option A in step 3.
+
+## Commands
+- Build: `./gradlew build` (Windows: `gradlew.bat build`)
+- Development client: `./gradlew runClient`
+- Unit tests only: `./gradlew test`
+- Output jar: `build/libs/skyledger-0.1.0.jar` (use this one, not the `-sources` jar)
+
+---
+
+# Phase 1 — Mod Foundation
+
+## A. Set up the project
+1. Copy the Phase 1 files into your repository, keeping the folder structure from FILE_MANIFEST.md. Replace the five `.md` documents from earlier phases with the new ones.
+2. Do not copy anything into a `src/main/java/<other package>` folder; every Java file belongs under `src/main/java/com/skyledger/`.
+
+## B. Create the Gradle wrapper (the wrapper jar is a binary file, so I cannot write it as text)
+3. Pick one option:
+   - **Option A (Gradle installed):** in the repository root run `gradle wrapper --gradle-version 9.5.1`.
+   - **Option B (no Gradle installed):** download the official Fabric example mod for 26.2 from GitHub (`FabricMC/fabric-example-mod`, branch `26.2`, "Download ZIP") and copy only `gradlew`, `gradlew.bat` and the `gradle/wrapper/` folder into your repository root. Open `gradle/wrapper/gradle-wrapper.properties` and check that `distributionUrl` names Gradle 9.5.1 or newer.
+   - On Linux or macOS also run `chmod +x gradlew`.
+4. Commit `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar`. The `.gitignore` does not exclude them.
+
+## C. Build
+5. Run `./gradlew build`. The first run downloads Minecraft and takes several minutes.
+6. Expected: `BUILD SUCCESSFUL`, 10 tests run in `JsonFileStoreTest`, and `build/libs/skyledger-0.1.0.jar` exists.
+
+## D. Run in the development client (easiest)
+7. Run `./gradlew runClient`. A Minecraft window opens (offline development account).
+8. Create or open a single-player world.
+
+## E. Or install in your normal launcher
+9. Install Fabric Loader 0.19.3 or newer for Minecraft 26.2 in your launcher and create a profile.
+10. Put Fabric API for 26.2 and `skyledger-0.1.0.jar` into that profile's `mods` folder, then start it.
+
+## F. Test checklist (in a world)
+| # | Action | Expected result |
+|---|---|---|
+| 1 | Open Options > Controls > Key Binds | A "SkyLedger" category with "Open SkyLedger" bound to K. It can be rebound. |
+| 2 | Press K in the world | The SkyLedger menu opens: title, a "Foundation build" line, five greyed-out buttons ending in "(coming soon)", and a Done button. |
+| 3 | Hover and click the greyed buttons | Nothing happens. |
+| 4 | Click Done | Back to the game. |
+| 5 | Open chat, type `/skyledger`, press Enter | The menu opens (one tick after chat closes). |
+| 6 | Press Escape while the menu is open | Back to the game. |
+| 7 | Resize the window while the menu is open | Buttons stay centred; Done stays at the bottom. |
+| 8 | Quit, then check `<minecraft folder>/config/skyledger/config.json` (for `runClient`, the `run/config/skyledger/` folder) | The file exists and contains `"schemaVersion": 1` and `"debugLogging": false`. |
+| 9 | Edit the file so it contains `{ broken`, restart, open the menu | The menu still opens; a `config.json.corrupt-<number>` file appears next to it; the log has a warning, not a crash. |
+| 10 | Set `"debugLogging": true` in a valid file, restart | The log contains "Debug logging is enabled in config.json". |
+| 11 | In the Minecraft log (`logs/latest.log`) search for `SkyLedger initialised` | One line naming the data directory. |
+| 12 | Press K while a chest or inventory screen is open | Nothing opens (the key only works in game). |
+
+## G. If the build or launch fails
+Send me the first error and the lines around it. For compile errors, the "Unverified imports" list below tells you what is most likely wrong.
+
+### Unverified imports and names (could not be compiled by me)
+Names from Fabric's 26.2 documentation; the docs did not show the package paths of the ones marked "path guessed".
+- `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper` (path guessed from the older `keybinding.v1` package)
+- `net.fabricmc.fabric.api.client.command.v2.ClientCommands` (the docs gave the package only for `ClientCommandRegistrationCallback`)
+- `net.minecraft.resources.Identifier` and `Identifier.fromNamespaceAndPath(...)` (path and factory name guessed)
+- `net.minecraft.client.gui.GuiGraphicsExtractor` (path guessed)
+- `InputConstants.Type.KEYSYM` (the 26.2 page uses it; the 26.3 page says `KEYBOARD`)
+- `Minecraft#gui.setScreen(...)` (stated by the 26.2 docs)
+- `Component.translatable("gui.done")` relies on a vanilla language key being present
+
+### If the unit tests fail to compile
+If `./gradlew test` reports that `com.google.gson` cannot be found, uncomment the `testImplementation "com.google.code.gson:gson:2.13.2"` line in `build.gradle`.
+
+## Unit tests (Phase 1)
+`JsonFileStoreTest` covers: missing file returns defaults; save and load round-trip; missing JSON fields keep defaults; second save keeps the previous value as `.bak`; corrupt main file falls back to the backup and is renamed, not deleted; corrupt file with no backup returns defaults; empty file counts as corrupt; saving over a corrupt file does not destroy the good backup; no `.tmp` files are left behind; missing directories are created.
+
+Result in my sandbox (JDK 21, Gson 2.13.1, stand-in test runner, not Gradle): 10 passed, 0 failed.
+
+---
+
+# Planned tests for later phases
+- **Lists (Phase 2):** a list with no entries is never completed; completing the last entry completes the list; a partially completed list stays active; removing the last unchecked entry completes the list if at least one entry remains; completed entries do not count toward remaining cost; completed lists reject edits; deleting an active list produces no completion event; schema migration keeps unknown fields.
+- **Pricing (Phase 3):** FRESH becomes STALE after the fresh window; a failed refresh leaves cached values intact; an item missing from a successful response is kept and ages; the retention limit produces UNAVAILABLE(`EXPIRED`); a scan with one failed page changes nothing; the refresh gate blocks calls inside the minimum interval; totals count unavailable lines separately instead of as 0.
+- **Sidequests (Phase 4):** an empty sidequest cannot be completed; promotion creates a list and removes nothing silently.
+- **Recipes (Phase 5):** output `count` divides the cost correctly; ingredients are aggregated without double counting; cycles terminate; a missing recipe returns "unavailable"; a missing price propagates as UNAVAILABLE.
+- **History (Phase 6):** days taken uses calendar dates (created late on day 1, completed early on day 2 is 1 day; same day is 0); a time-zone change does not alter stored dates; recording the same goal twice stores one record; price snapshots do not change when current prices change; deleting an unfinished list records nothing.

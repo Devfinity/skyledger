@@ -1,0 +1,14 @@
+{
+	"key.category.skyledger.main": "SkyLedger",
+	"key.skyledger.open": "Open SkyLedger",
+
+	"skyledger.screen.main.title": "SkyLedger",
+	"skyledger.screen.main.status": "Foundation build. Features arrive in later phases.",
+
+	"skyledger.menu.planned": "%s (coming soon)",
+	"skyledger.menu.lists": "Priority Lists",
+	"skyledger.menu.sidequests": "Sidequests",
+	"skyledger.menu.recipes": "Recipes",
+	"skyledger.menu.history": "Goal History",
+	"skyledger.menu.dashboard": "Dashboard"
+}

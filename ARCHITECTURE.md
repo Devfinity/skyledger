@@ -1,0 +1,254 @@
+# ARCHITECTURE.md — SkyLedger
+
+Status: **Phase 0 approved; Phase 1 (foundation) delivered, awaiting your build and test.** Nothing in this project has been built by Gradle or launched in Minecraft yet.
+
+Evidence labels used below:
+- **Verified (docs)**: confirmed from official or primary documentation found in search. Not a build.
+- **Measured**: computed by me from data I downloaded and analysed.
+- **Third-party**: stated by community projects, not by the official source.
+- **Unverified**: could not be confirmed. A check is scheduled in the named phase.
+
+## 1. Project identity
+
+| Item | Value |
+|---|---|
+| Project / display name | SkyLedger |
+| Mod ID | `skyledger` |
+| Root package | `com.skyledger` |
+| Minecraft | 26.2 |
+| Java | 25 |
+| Loader / mod type | Fabric, client-side only |
+
+## 2. Toolchain (proposed pins for Minecraft 26.2)
+
+| Item | Pin | Evidence |
+|---|---|---|
+| Minecraft | 26.2 (released 2026-06-16) | Verified (docs): Minecraft Wiki |
+| Java | 25 | Verified (docs): Minecraft Wiki lists Java SE 25 as the minimum; Fabric porting docs say the same |
+| Fabric Loader | Build against **0.19.5**; `fabric.mod.json` requires `>=0.19.3` | Verified (docs): 0.19.5 (28 Aug) is the version in the official `fabric-example-mod` 26.2 branch. 0.20.0 and 0.20.1 (Oct) also exist and Fabric's 26.4 post calls 0.20.1 the current stable; I kept 0.19.5 because it is the one the official 26.2 template uses. |
+| Fabric Loom | Plugin id `net.fabricmc.fabric-loom`, version **1.18.4** | Plugin id verified (docs). Loom 1.18 (20 Sep) is the line the official 26.2 template used (`1.18-SNAPSHOT`), and 1.19 (23 Oct) is the newest release I saw. The patch number 1.18.4 is only **third-party** evidence (a dependency-bot PR). If Gradle cannot resolve it, change `loom_version` in `gradle.properties` to `1.18` plus a patch listed on the plugin page, or to the latest 1.19.x. |
+| Gradle | **9.5.1** or newer 9.x (documented minimum) | Verified (docs): Fabric's 26.2 post. Loom 1.17 moved to Gradle 9.5, and Fabric's 26.4 post uses 9.8.0. I could not confirm the newest 9.x for Loom 1.18, so the wrapper is generated at 9.5.1. |
+| Fabric API | **0.161.2+26.2** | Found on the FabricMC/fabric-api releases page earlier in this project (two bug fixes). A later fetch only returned an October copy of that page and the official template pins `0.161.0+26.2`. If `0.161.2+26.2` cannot be resolved, use `0.161.0+26.2`. |
+| Mappings | **None**. 26.1 and later are unobfuscated, so there is no `mappings` line | Verified (docs): Fabric porting guide |
+| JSON | Gson, already shipped with Minecraft | no added dependency |
+| HTTP | `java.net.http.HttpClient` from the JDK | no added dependency |
+| Tests | JUnit Jupiter, test scope only, version pinned in Phase 1 | the only added dependency |
+
+Rules:
+- No dependency beyond Fabric Loader, Fabric API and JUnit without your approval.
+- The pins above are a proposal. Nothing has been built, so none of them is proven to work together. The first `./gradlew build` on your machine is the real test.
+- Newer Minecraft versions (26.3, 26.4) already have Fabric API builds. The target stays 26.2 as you specified. Whether Hypixel accepts a 26.2 client is not something I could verify.
+
+## 3. Source sets
+
+Client-only mod: `"environment": "client"` in `fabric.mod.json`, one `main` source set. The official example mod calls `splitEnvironmentSourceSets()`, but Loom documents that as an option for mods with client-only code beside server code, and SkyLedger has no server component. Rechecked in Phase 1: single source set kept; the project can switch later by adding that Loom option and moving `core` and `ui` into `src/client/java`.
+
+## 4. Packages and dependency rules
+
+```
+com.skyledger.common      shared records and ids (ItemId, Coins, Clock), small utils
+com.skyledger.storage     JsonFileStore, atomic writes, schemaVersion, one .bak
+com.skyledger.api         HypixelHttp client, response DTOs, rate-limit/backoff handling
+com.skyledger.catalog     ItemCatalog (item id -> display name); added, see note below
+com.skyledger.pricing     PriceService, price sources, PriceCache, refresh gate
+com.skyledger.lists       PriorityList model, ListService
+com.skyledger.sidequests  Sidequest model, SidequestService
+com.skyledger.recipes     Recipe model, RecipeSource, RecipeService
+com.skyledger.history     GoalRecord, HistoryService
+com.skyledger.ui          Screen base, widgets, MenuEntry, MainMenuScreen
+com.skyledger.ui.lists / .sidequests / .recipes / .history / .dashboard    feature screens
+com.skyledger.core        mod entrypoint, SkyLedgerApp (wiring), config, keybind, command
+```
+
+Note on `catalog`: your module list had no home for item display names, and both lists and recipes need them. A tiny package is cleaner than hiding it inside `pricing`. Tell me if you prefer it merged.
+
+Rules:
+- Only `core` and `ui.*` import Minecraft classes. Every other package is plain Java and can be tested with JUnit alone.
+- Allowed dependencies (arrows read "may use"):
+  `storage -> common`; `api -> common`; `catalog -> api, storage`; `pricing -> api, storage, catalog, common`; `lists -> storage, pricing, common`; `sidequests -> storage, pricing, lists, common`; `history -> storage, common`; `recipes -> pricing, catalog, common`; `ui.* -> the services they display`; `core -> everything`.
+- Nothing depends on `core`. No cycles. `core` contains no feature logic.
+
+## 5. Wiring: explicit constructor injection (no global registry)
+
+There is no `ServiceRegistry`. `core.SkyLedgerApp` is the only place that constructs services, in this order, passing each dependency into the constructor:
+
+```
+clock, executor, JsonFileStore instances
+api        = new HypixelHttp(httpClient, executor)
+catalog    = new HypixelItemCatalog(api, store)                      // Phase 3
+prices     = new CachedPriceService(api, catalog, store, clock, executor)   // Phase 3
+             (Phase 2 uses PlaceholderPriceService behind the same interface)
+history    = new HistoryService(historyStore, clock)                  // implements CompletionListener
+lists      = new ListService(listStore, prices, history, clock)
+sidequests = new SidequestService(sideStore, prices, history, lists, clock)
+recipes    = new RecipeService(recipeSource, prices, catalog)
+menu       = List.of(new MenuEntry("Lists", () -> new ListsScreen(...)), ...)
+             new MainMenuScreen(menu)
+```
+
+Interfaces exist only where there is a real boundary or a test needs a fake: `PriceService`, `ItemCatalog`, `CompletionListener`, `RecipeSource`. `ListService`, `SidequestService`, `RecipeService` and `HistoryService` are plain classes.
+
+Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and passes it to `MainMenuScreen`. Each phase only adds an entry in core. Screens inside a feature create their child screens directly and pass along the services they already hold. There is no navigation registry.
+
+## 6. Contracts (final signatures are fixed in the phase that introduces them)
+
+**PriceService** (never blocks, never touches the network when called):
+- `PriceLookup lookup(ItemId, PriceMethod)` returns state, coins, fetchedAt, and an unavailable reason.
+- `void requestRefresh()` only asks; it returns immediately and is subject to the refresh gate (section 7).
+- `RefreshStatus status()` gives per-source last success, last attempt and last error.
+
+**ItemCatalog**: `Optional<ItemInfo> find(ItemId)`, `List<ItemInfo> search(String)`.
+
+**CompletionListener** (lives in `common`, together with `GoalSnapshot`): `void onGoalCompleted(GoalSnapshot)`. `HistoryService` implements it. `ListService` and `SidequestService` only know the interface, so they never depend on the `history` package.
+
+**ListService**: create, rename, delete, add/remove/edit entry, set quantity, toggle entry completed, `wouldCompleteList(listId, entryId)` (lets the UI confirm first), `CostSummary` per list and combined.
+
+**SidequestService**: create, rename, delete, add/remove entries, complete, `promote(sidequestId)` (via `ListService`).
+
+**RecipeService**: `RecipeResult breakdown(ItemId, int qty)` returns a breakdown or "recipe unavailable".
+
+**Store**: `JsonFileStore<T>` with `load()` and `save(T)`. It writes a temp file, moves it into place atomically, and keeps one `.bak`. Every file carries `schemaVersion`. Intended rule: loaders migrate forward and never drop unknown data silently. **Phase 1 limitation:** `JsonFileStore` maps JSON onto Java classes with Gson, so unknown JSON fields are dropped on the next save, and a file with a newer schema version is only detected by `SkyLedgerApp` (it logs a warning and does not rewrite the config). Real migration support is added in the first phase that changes a persisted format (Phase 2).
+
+## 7. Pricing design (Feature C)
+
+### 7.1 Price states
+
+| State | Meaning | UI treatment |
+|---|---|---|
+| **FRESH** | A value exists and was retrieved within its source's fresh window | normal |
+| **STALE** | A previously retrieved value exists but is older than the fresh window, or the latest refresh failed. The value is kept and still shown | shown with its age (for example "42 min old") and a marker |
+| **UNAVAILABLE** | No usable value. Always has a reason: `NOT_LOADED` (nothing fetched yet and nothing on disk), `NOT_LISTED` (a successful fetch showed the item is not sold there), `EXPIRED` (last value older than the retention limit) | shown as "no price", never as 0 |
+
+Stale is "we have a number, but it is old". Unavailable is "we have no number". Totals use `CostSummary(totalCoins, freshLines, staleLines, unavailableLines)`. Unavailable lines are excluded from the sum and counted visibly; they are never treated as 0 silently.
+
+### 7.2 Failure handling
+
+- A failed request (network error, HTTP error, `success:false`, unparseable body) changes only `lastAttempt` and `lastError`. **It never modifies or empties the cache.** Old values simply age into STALE.
+- Retries use exponential backoff and honour HTTP 429; there are no tight retry loops.
+- A successful response is authoritative for what it contains. An item missing from a successful response is not erased; it stops being refreshed, ages into STALE, and becomes UNAVAILABLE(`EXPIRED`) only after the retention limit.
+- The auction scan commits atomically: the new lowest-BIN map replaces the old one only if **every page** was fetched. A partial scan is discarded, because a missing page could silently raise lowest BIN.
+- The cache is persisted to disk after each successful commit and loaded at startup, so prices show immediately after a restart.
+
+### 7.3 Refresh policy (values are proposals, configurable, tuned in Phase 3)
+
+- Screens never trigger a download. Opening a screen reads the in-memory cache only.
+- One **refresh gate** inside `PriceService` decides whether a request becomes a network call. Every trigger (background timer, opening a screen, a manual refresh button) goes through it, and it refuses when the source is newer than its minimum interval.
+- Bazaar: one request returns all products. Refresh interval 5 min, fresh window 10 min, minimum interval 60 s.
+- Auction House: scanned only when a **tracked item is not a Bazaar product** and needs lowest BIN. Refresh interval 15 min, fresh window 30 min, minimum interval 5 min. Pages are fetched sequentially (page count read from the first response), BIN auctions only, with all decoding on the background executor.
+- Retention limit: 7 days. Background refresh runs only while the client is connected to a server. A manual refresh button is cooldown-limited.
+- Lowest BIN means the cheapest active BIN auction for an item id. Items whose identity depends on attributes (pets, enchanted books, runes) need special keys or are marked unsupported in Phase 3. This is a known limitation, not a solved problem.
+- Hypixel's policy says keyless endpoints will not get higher limits, so the design assumes modest polling.
+
+### 7.4 Still unverified (checked in Phase 3)
+
+My sandbox cannot reach `api.hypixel.net` (blocked by the session's network settings), so I could not inspect live responses. Response shapes, the real auction page count and Bazaar product ids are not measured yet. The first Phase 3 task is to confirm them against real responses, on your machine if necessary.
+
+## 8. Goals, completion and history (Features A, B, E)
+
+### 8.1 What a goal is
+
+- A **priority list** is a goal. A **sidequest** is a goal. `GoalType` is `PRIORITY_LIST` or `SIDEQUEST`, so history can always tell them apart.
+- Every goal stores: id, name, `createdOn` (calendar date) and `createdAt` (instant, for ordering), its entries, and a status of `ACTIVE` or `COMPLETED`.
+
+### 8.2 Completion rules
+
+- A priority list becomes `COMPLETED` automatically when **every entry is completed and it has at least one entry**. This is checked after every change that can make that true (ticking an entry, removing an entry). A partially completed list stays `ACTIVE`.
+- A sidequest is completed by an explicit user action, and requires at least one entry.
+- **Deleting a list or sidequest records nothing.** Deleting an unfinished list never creates a completed goal.
+- Completed goals are preserved in history. Deleting a completed list (after confirmation) does not touch its history record.
+- Proposed (needs your confirmation): a completed list is **locked** (read-only) so history cannot drift from what the user sees. The UI asks for confirmation before an action that would complete a goal, so a stray click on the last checkbox cannot complete it.
+
+### 8.3 GoalRecord (history entry, append-only)
+
+| Field | Notes |
+|---|---|
+| goalId, type | the list or sidequest id; `PRIORITY_LIST` or `SIDEQUEST` |
+| name | name at completion |
+| createdOn, completedOn | calendar dates (`LocalDate`) in the user's system time zone, stored as ISO dates so a later time-zone change cannot alter history |
+| daysTaken | `ChronoUnit.DAYS.between(createdOn, completedOn)`, computed once from the two dates. Same-day completion is 0 |
+| items | per line: itemId, display name, quantity, unit price (nullable), price method, price fetchedAt, price state at that moment |
+| totalCost | sum of priced lines at completion, plus `unpricedLines` count, so an incomplete snapshot is visible |
+| status | `COMPLETED` |
+
+Prices are snapshots taken when the goal completes. They are never recomputed from current market prices.
+
+### 8.4 Safe completion
+
+`record()` is idempotent per `goalId`. The history record is written first, then the list is marked completed. If the app stops between the two, startup reconciliation finds a history record for a list still marked active and marks it completed. If the history write fails, the list stays active and the user is told.
+
+## 9. Recipes (Feature D): findings on NotEnoughUpdates-REPO
+
+Measured on 2026-12-15 from commit `aa44505` (committed 2026-12-14) of `NotEnoughUpdates/NotEnoughUpdates-REPO`.
+
+**License.** MIT, "Copyright (c) 2020 Moulberry" (the LICENSE file is the standard 21-line MIT text). MIT allows using, copying and caching the data, provided the copyright and license notice are kept with copies or substantial portions. Plan: do not bundle the data in the jar; download at runtime, cache locally, and credit NEU-REPO in the README and an About screen. If a snapshot is ever bundled, `THIRD_PARTY_NOTICES` must carry the license text. This is not legal advice, and the underlying game content belongs to Hypixel; I did not assess that further.
+
+**Structure.** `items/<INTERNAL_NAME>.json`, 9,359 files, all valid JSON. Each file has `internalname` and display fields. Recipes appear in two forms:
+
+| Form | Count | Shape |
+|---|---|---|
+| Legacy `recipe` object | 1,874 items | 3x3 grid keys `A1`..`C3`, values `"ITEM_ID:count"` or empty; 156 have an extra `count` (output quantity) |
+| `recipes` array, `type: crafting` | 887 entries | same grid plus `type`; many declare an output `count` (1,038 crafting recipes in total declare one) |
+| `recipes` array, `type: forge` | 124 | `inputs`, `count`, `duration` |
+| `npc_shop` / `trade` / `katgrade` / `drops` | 1,111 / 77 / 233 / 517 | not crafting; ignored for breakdowns |
+
+**Coverage.** 2,715 items have at least one crafting-table recipe (29.0% of all files). That percentage is **not** a "coverage of craftable items": the files include mobs, NPCs and other entries, and no authoritative list of craftable items exists to measure against. 39 items have more than one crafting recipe. Items without a recipe will show "recipe unavailable"; recipes are never invented.
+
+**Integrity and pricing.** All 1,501 distinct ingredient ids in the legacy grids exist as item files. 80 ingredient ids use a vanilla-variant form such as `COAL-1` or `INK_SACK-1`. A third-party SDK test uses `INK_SACK:3` for Bazaar, so these likely need an explicit id mapping to market ids. **Unverified** until Phase 5. Output `count` must be honoured: cost per unit is total ingredient cost divided by the output count.
+
+**Size.** The `items` folder is 38 MB on disk, but a compact index of only crafting and forge recipes (2,839 items) is 683 KB raw and 104 KB gzipped. The archive's download size was not measured.
+
+**Official Hypixel items resource.** I could not fetch it. The documentation excerpt I saw lists fields such as material, color, name and category and shows no recipe fields, but this is **unverified**, and NEU-REPO remains the recipe source.
+
+Design rules for Phase 5:
+- The recipe data sits behind the `RecipeSource` interface, so the source can change without touching `RecipeService`.
+- Crafting cost and direct purchase cost are separate fields. Totals aggregate leaf ingredients by id across the whole tree; an intermediate item is never counted together with its own ingredients (no double counting). Recursion has a cycle guard.
+- Prices come only through `PriceService`, so FRESH, STALE and UNAVAILABLE carry through into breakdowns.
+
+## 10. Threading
+
+All HTTP and disk I/O run on a dedicated executor. Results reach the client thread through Minecraft's main-thread executor (the exact call is confirmed in Phase 1). Screens read cached state only and never block.
+
+## 11. Agent ownership
+
+Roles are simulated one after another by me. No independent subagents have run so far. From Phase 1 the QA review can be run as a separate subagent if you want that.
+
+| Agent | Owns |
+|---|---|
+| 1 Lead Architect | the five project documents, `common`, all interfaces, integration |
+| 2 Minecraft Integration | `core`, build files, `fabric.mod.json`, keybind, command |
+| 3 UI/UX | `ui` and `ui.*` |
+| 4 Hypixel API | `api`, `catalog`, `pricing` |
+| 5 Data & Storage | `storage`, persisted models, migrations |
+| 6 Feature | `lists`, `sidequests`, `recipes`, `history` (one feature per phase) |
+| 7 QA | `src/test`, TESTING.md, review before every delivery |
+
+No two agents edit the same file. Interfaces are written by Agent 1 first.
+
+## 12. Roadmap
+
+| Phase | Scope |
+|---|---|
+| 1 | Gradle project, `fabric.mod.json`, client entrypoint, `SkyLedgerApp` wiring, keybind and command, empty main menu, config, `JsonFileStore` |
+| 2 | Priority lists with placeholder prices, auto-completion rule, persistence. Items typed by id (no picker yet) |
+| 3 | Item catalog and picker, Bazaar and lowest BIN, cache, refresh gate, real cost totals |
+| 4 | Sidequests and promotion |
+| 5 | Recipe breakdown |
+| 6 | Goal history |
+| 7 | Dashboard |
+| 8 | Final QA |
+
+Goal completion logic arrives in Phase 2 (list auto-completion) with the `CompletionListener` interface and a no-op listener; Phase 6 supplies the real `HistoryService`. This keeps phases independent.
+
+## 13. Decisions
+
+**Confirmed by you on 2026-12-15:**
+1. Days taken is the difference between calendar dates; same-day completion is 0 days.
+2. Completed lists are locked, and the UI asks for confirmation before an action that completes a list.
+3. Removing the last unchecked entry completes the list, provided at least one entry remains.
+4. A sidequest needs at least one entry; an empty sidequest cannot be completed.
+5. The `catalog` package stays as its own module.
+6. The toolchain pins in section 2 are accepted **provisionally**. At the start of Phase 1, before any build file is generated, I recheck compatibility and the available stable versions of Loader, Loom, Gradle and Fabric API, and report any change to you.
+
+**Deferred, asked in the phase that needs them:** item entry method (Phase 2); which Bazaar price counts toward remaining cost, with instant-buy as my default, and whether to scan auctions ourselves or use a community feed (Phase 3); promotion semantics, including whether the original creation date is kept and whether it creates a new list (Phase 4); recipe delivery (runtime download vs bundled snapshot), forge recipes, and multiple recipes per item (Phase 5); the mod's own license (before any public release).
+
+**Prerequisites for Phase 1 (not blocking Phase 0 approval):** JDK 25 installed and which IDE you use.

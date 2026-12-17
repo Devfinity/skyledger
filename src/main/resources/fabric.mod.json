@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "skyledger",
+	"version": "${version}",
+	"name": "SkyLedger",
+	"description": "A client-side companion for Hypixel SkyBlock: priority lists, sidequests, market prices and recipe breakdowns.",
+	"authors": [
+		"SkyLedger contributors"
+	],
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.skyledger.core.SkyLedgerClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
