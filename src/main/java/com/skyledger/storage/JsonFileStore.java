@@ -88,15 +88,30 @@ public final class JsonFileStore<T> {
 	 *
 	 * @throws IOException if the file could not be written; the previous file is left untouched
 	 */
-	public synchronized void save(T value) throws IOException {
-		Objects.requireNonNull(value, "value");
+	public void save(T value) throws IOException {
+		saveJson(toJson(value));
+	}
+
+	/** Converts a value to the JSON text that {@link #saveJson(String)} writes. Does no disk I/O. */
+	public String toJson(T value) {
+		return GSON.toJson(Objects.requireNonNull(value, "value"));
+	}
+
+	/**
+	 * Writes already-serialised JSON to disk using the same crash-safe steps as {@link #save(Object)}.
+	 * This lets a caller serialise on one thread and write on another.
+	 *
+	 * @throws IOException if the file could not be written; the previous file is left untouched
+	 */
+	public synchronized void saveJson(String json) throws IOException {
+		Objects.requireNonNull(json, "json");
 
 		Path directory = file.toAbsolutePath().getParent();
 		Files.createDirectories(directory);
 
 		Path temp = Files.createTempFile(directory, file.getFileName().toString(), ".tmp");
 		try {
-			Files.writeString(temp, GSON.toJson(value), StandardCharsets.UTF_8);
+			Files.writeString(temp, json, StandardCharsets.UTF_8);
 
 			if (tryRead(file) != null) {
 				Files.copy(file, backupFile, StandardCopyOption.REPLACE_EXISTING);

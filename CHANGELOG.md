@@ -1,5 +1,17 @@
 # CHANGELOG.md — SkyLedger
 
+## Phase 2 — Priority Lists Foundation (delivered, awaiting your test)
+- Priority lists: create, rename, delete; add, edit and remove items (free-text names, quantity 1 to 1,000,000); check boxes; per-list and combined remaining cost; paging instead of scrolling.
+- Placeholder prices derived from the item name through the new `PriceService` interface; labelled "(placeholder)". Items without a price are counted separately, never as 0.
+- Completion rules from the approved architecture: a list completes when all items are done and at least one exists, also when removing the last unchecked item; a confirmation dialog appears first; completed lists are locked; deleting records nothing; calendar-date day counting. A listener failure leaves the list active.
+- Persistence: `lists.json` (schema version 1) written on a background thread (`AsyncSaver`), flushed on exit; read-only mode for files from a newer version; damaged entries repaired on load.
+- Completed goals are only logged for now (`CompletionListener`); Phase 6 adds the history.
+- Phase 2 revision 1 (after your test): a newly created list now opens straight away; Enter moves from the name field to the quantity field and saves from the last field; the "Goal completed" log line prints coins as `62,981,461` instead of `6.2981461E7`; `ListServiceTest` now closes its background writers after each test (my guess for the 4 failing tests, unconfirmed until you rebuild).
+- Fixed the Phase 1 gap: a corrupt `config.json` that was moved aside is now rewritten with defaults.
+- `JsonFileStore` gained `toJson` and `saveJson`.
+- Tests: 30 new (40 in total), all passing in my sandbox only. Documents updated: all five.
+- Not verified: Gradle build, Minecraft launch, and the real Minecraft names used by the new screens.
+
 ## Phase 1 — Mod Foundation (delivered, awaiting your test)
 - **Second build result:** `processResources` failed because `inputs.properties` could not be resolved inside the `filesMatching` closure. `build.gradle` now uses a plain `modVersion` variable. After this fix `./gradlew build` succeeded (reported by you, 2026-12-17).
 - **First build result:** Loom 1.18.4 resolved but requires Gradle 9.7.0 or newer; the wrapper (9.5.1) was too old. Gradle pin raised to 9.7.0; no code changed.

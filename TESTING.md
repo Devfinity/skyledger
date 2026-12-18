@@ -21,6 +21,59 @@ A feature is never called complete on level 1 alone.
 
 ---
 
+# Phase 2 — Priority Lists Foundation
+
+## A. Add the files
+1. Copy the files from the Phase 2 zip over your repository (the zip has no wrapping folder; paths start at `src/` and the `.md` files). Files marked REPLACE in FILE_MANIFEST.md overwrite the old ones. Your Gradle wrapper and `build.gradle` are untouched.
+2. Run `./gradlew build`. Expected: `BUILD SUCCESSFUL` and 40 tests (10 + 20 + 5 + 3 + 2).
+
+## B. Run `./gradlew runClient`, open a world, press K, click "Priority Lists"
+| # | Action | Expected |
+|---|---|---|
+| 1 | Open the menu | "Priority Lists" is now clickable; the other four are still "(coming soon)". |
+| 2 | Open Priority Lists with no lists | Empty message, summary "Open items: 0 | Remaining cost: 0 coins", New list and Back buttons. |
+| 3 | New list, leave the name empty, Save | Red error, form stays open and keeps what you typed. |
+| 4 | Create "Dungeon gear" | You return to the list screen and see "Dungeon gear (0/0)". |
+| 5 | Try creating "  dungeon   GEAR " | Red error: a list with this name already exists. |
+| 6 | Open the list, Add item "Hyperion", quantity 1 | A row appears with `1 x Hyperion`, a price line ending in "(placeholder)". |
+| 7 | Add the same name with quantity "abc", then "0", then "2000000" | Red error each time; nothing added. |
+| 8 | Add "Enchanted Diamond", quantity 3 | Price line shows `x ea = total`. The header shows remaining cost and a yellow note about placeholder prices. |
+| 9 | Edit the second item (name and quantity) | Row and totals update. |
+| 10 | Check the first item `[ ]` | It becomes `[x]`; remaining cost drops by that item. No dialog. |
+| 11 | Check the last open item | A dialog "Complete this list?" appears. Cancel returns with nothing changed. |
+| 12 | Repeat and confirm | Green "List completed!", header says "Completed on <today>", all buttons except Delete list and Back are greyed. |
+| 13 | Back to the list screen | The list shows `[done]`; it no longer counts in the combined summary. |
+| 14 | New list with two items, check one, then press X on the other | A dialog "Remove item and complete list?" appears; confirming completes the list. |
+| 15 | New list with one item, press X on it | Item removed, list stays active, no dialog. |
+| 16 | Delete list (on any list) | Confirm dialog; confirming returns to the list screen without it. Check the log: no "Goal completed" line for it. |
+| 17 | Rename an active list to another list's name | Red error. |
+| 18 | Add many items (10 or more) or make the window small | `<` and `>` page through the rows; nothing overlaps the buttons. |
+| 19 | Type a very long item name (60 characters) | The row text is shortened with "..." |
+| 20 | Quit the game completely, start it again | Lists, items, checks, quantities and completed state are all still there. |
+| 21 | Look at the log (`run/logs/latest.log`) after step 12 | One line "Goal completed: '<name>' (0 days, <coins> coins, 0 unpriced items)". |
+| 22 | Put `{ broken` in `run/config/skyledger/lists.json`, restart, open Priority Lists | Empty list screen, no crash; a `lists.json.corrupt-<number>` file appears (or the `.bak` content is restored if one existed). |
+| 23 | Put `{ broken` in `config.json`, restart | A `config.json.corrupt-<number>` file appears **and a fresh `config.json` with defaults is written** (this fixes the Phase 1 gap). |
+| 24 | Resize the window while a form is open | The text you typed is still there. |
+| 25 | Press Escape on each screen | Goes back one level (form to its list, detail to list screen, list screen to the menu, menu to the game). |
+| 26 | Create a list | It opens automatically; Back returns to the list screen. |
+| 27 | In Add item, type a name and press Enter | Focus moves to Quantity; Enter again saves. In the New list and Rename forms, Enter saves. |
+
+## C. Unverified Minecraft names used in Phase 2 (a build error here is most likely one of these)
+- `new EditBox(Font, x, y, width, height, Component)`, `EditBox#setMaxLength`, `EditBox#setValue`, `EditBox#setResponder`
+- `Screen#setInitialFocus(...)`
+- `Screen#keyPressed(KeyEvent)` (the class `net.minecraft.client.input.KeyEvent`, its `key()` method), `Screen#getFocused()` and `Screen#setFocused(...)`, used for the Enter key; Enter is matched by the numbers 257 and 335
+- the vanilla language key `gui.cancel`
+- Behaviour assumption: `setScreen(...)` runs `init()` again, also when the screen is already the current one (used for paging and for returning to a screen). If paging buttons do nothing, tell me; the fix is to create a new screen instance.
+
+## D. Unit tests (Phase 2)
+- `ListServiceTest` (20): name validation, rename rules, quantity parsing, empty list never completes, completing the last item completes and emits one snapshot with the right totals and days, same-day = 0 days, removing the last unchecked item completes (when another item remains), removing the only item does not, removing a checked item with open items left does not, `wouldComplete*` helpers, unchecking never completes, completed list locked but deletable, deleting emits nothing, listener failure leaves the list active, remaining cost excludes done items, unpriced items counted not summed (and stale counted), combined summary skips completed lists, persistence round-trip, newer schema is read-only, damaged entries repaired.
+- `GoalSnapshotTest` (5): same day 0; late day 1 to early day 2 is 1; across month and year; `ItemKeys`; `CoinFormat`.
+- `PlaceholderPriceServiceTest` (3): deterministic and case/space-insensitive; labelled placeholder and within range; blank key unavailable.
+- `AsyncSaverTest` (2): save then close writes the file; a failed write is reported.
+Sandbox result: 40 passed, 0 failed (not Gradle, not real JUnit).
+
+---
+
 # Phase 1 — Mod Foundation
 
 ## A. Set up the project
@@ -29,8 +82,8 @@ A feature is never called complete on level 1 alone.
 
 ## B. Create the Gradle wrapper (the wrapper jar is a binary file, so I cannot write it as text)
 3. Pick one option:
-   - **Option A (Gradle installed):** in the repository root run `gradle wrapper --gradle-version 9.5.1`.
-   - **Option B (no Gradle installed):** download the official Fabric example mod for 26.2 from GitHub (`FabricMC/fabric-example-mod`, branch `26.2`, "Download ZIP") and copy only `gradlew`, `gradlew.bat` and the `gradle/wrapper/` folder into your repository root. Open `gradle/wrapper/gradle-wrapper.properties` and check that `distributionUrl` names Gradle 9.5.1 or newer.
+   - **Option A (Gradle installed):** in the repository root run `gradle wrapper --gradle-version 9.7.0`.
+   - **Option B (no Gradle installed):** download the official Fabric example mod for 26.2 from GitHub (`FabricMC/fabric-example-mod`, branch `26.2`, "Download ZIP") and copy only `gradlew`, `gradlew.bat` and the `gradle/wrapper/` folder into your repository root. Open `gradle/wrapper/gradle-wrapper.properties` and check that `distributionUrl` names Gradle 9.7.0 or newer.
    - On Linux or macOS also run `chmod +x gradlew`.
 4. Commit `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar`. The `.gitignore` does not exclude them.
 
@@ -86,7 +139,7 @@ Result in my sandbox (JDK 21, Gson 2.13.1, stand-in test runner, not Gradle): 10
 ---
 
 # Planned tests for later phases
-- **Lists (Phase 2):** a list with no entries is never completed; completing the last entry completes the list; a partially completed list stays active; removing the last unchecked entry completes the list if at least one entry remains; completed entries do not count toward remaining cost; completed lists reject edits; deleting an active list produces no completion event; schema migration keeps unknown fields.
+- **Lists (Phase 2, now implemented above; schema migration still open):** a list with no entries is never completed; completing the last entry completes the list; a partially completed list stays active; removing the last unchecked entry completes the list if at least one entry remains; completed entries do not count toward remaining cost; completed lists reject edits; deleting an active list produces no completion event; schema migration keeps unknown fields.
 - **Pricing (Phase 3):** FRESH becomes STALE after the fresh window; a failed refresh leaves cached values intact; an item missing from a successful response is kept and ages; the retention limit produces UNAVAILABLE(`EXPIRED`); a scan with one failed page changes nothing; the refresh gate blocks calls inside the minimum interval; totals count unavailable lines separately instead of as 0.
 - **Sidequests (Phase 4):** an empty sidequest cannot be completed; promotion creates a list and removes nothing silently.
 - **Recipes (Phase 5):** output `count` divides the cost correctly; ingredients are aggregated without double counting; cycles terminate; a missing recipe returns "unavailable"; a missing price propagates as UNAVAILABLE.

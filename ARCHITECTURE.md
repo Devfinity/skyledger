@@ -27,7 +27,7 @@ Evidence labels used below:
 | Java | 25 | Verified (docs): Minecraft Wiki lists Java SE 25 as the minimum; Fabric porting docs say the same |
 | Fabric Loader | Build against **0.19.5**; `fabric.mod.json` requires `>=0.19.3` | Verified (docs): 0.19.5 (28 Aug) is the version in the official `fabric-example-mod` 26.2 branch. 0.20.0 and 0.20.1 (Oct) also exist and Fabric's 26.4 post calls 0.20.1 the current stable; I kept 0.19.5 because it is the one the official 26.2 template uses. |
 | Fabric Loom | Plugin id `net.fabricmc.fabric-loom`, version **1.18.4** | Plugin id verified (docs). Loom 1.18 (20 Sep) is the line the official 26.2 template used (`1.18-SNAPSHOT`), and 1.19 (23 Oct) is the newest release I saw. The patch number 1.18.4 is only **third-party** evidence (a dependency-bot PR). If Gradle cannot resolve it, change `loom_version` in `gradle.properties` to `1.18` plus a patch listed on the plugin page, or to the latest 1.19.x. |
-| Gradle | **9.5.1** or newer 9.x (documented minimum) | Verified (docs): Fabric's 26.2 post. Loom 1.17 moved to Gradle 9.5, and Fabric's 26.4 post uses 9.8.0. I could not confirm the newest 9.x for Loom 1.18, so the wrapper is generated at 9.5.1. |
+| Gradle | **9.7.0** or newer 9.x. Found by build error: Loom 1.18.4 declares Gradle 9.7.0 as its required plugin API version, so the originally documented minimum 9.5.1 is not enough for it. | Verified (docs): Fabric's 26.2 post. Loom 1.17 moved to Gradle 9.5, and Fabric's 26.4 post uses 9.8.0. I could not confirm the newest 9.x for Loom 1.18, so the wrapper is generated at 9.5.1. |
 | Fabric API | **0.161.2+26.2** | Found on the FabricMC/fabric-api releases page earlier in this project (two bug fixes). A later fetch only returned an October copy of that page and the official template pins `0.161.0+26.2`. If `0.161.2+26.2` cannot be resolved, use `0.161.0+26.2`. |
 | Mappings | **None**. 26.1 and later are unobfuscated, so there is no `mappings` line | Verified (docs): Fabric porting guide |
 | JSON | Gson, already shipped with Minecraft | no added dependency |
@@ -93,7 +93,7 @@ Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and pas
 ## 6. Contracts (final signatures are fixed in the phase that introduces them)
 
 **PriceService** (never blocks, never touches the network when called):
-- `PriceLookup lookup(ItemId, PriceMethod)` returns state, coins, fetchedAt, and an unavailable reason.
+- `PriceLookup lookup(String itemKey)` returns state, method, coins, fetchedAt, and an unavailable reason. (Fixed in Phase 2. The key is the linked item id when a list entry has one, otherwise the normalized typed name. Phase 3 may add a method parameter when Bazaar and auction prices need choosing.)
 - `void requestRefresh()` only asks; it returns immediately and is subject to the refresh gate (section 7).
 - `RefreshStatus status()` gives per-source last success, last attempt and last error.
 
@@ -101,13 +101,21 @@ Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and pas
 
 **CompletionListener** (lives in `common`, together with `GoalSnapshot`): `void onGoalCompleted(GoalSnapshot)`. `HistoryService` implements it. `ListService` and `SidequestService` only know the interface, so they never depend on the `history` package.
 
-**ListService**: create, rename, delete, add/remove/edit entry, set quantity, toggle entry completed, `wouldCompleteList(listId, entryId)` (lets the UI confirm first), `CostSummary` per list and combined.
+**ListService** (Phase 2, final): `createList`, `renameList`, `deleteList`, `addEntry`, `editEntry` (name and quantity), `removeEntry`, `setEntryCompleted`, `wouldCompleteByChecking` and `wouldCompleteByRemoving` (let the UI confirm first), `validateListName`, `parseQuantity`, `summarize(list)` and `summarizeAll()` returning a `CostSummary`. Mutations throw `ListException` with a message meant for the player. Completed lists are locked (only delete works). Lists are read-only if `lists.json` has a newer schema version.
+
+**Free-text entries (Phase 2 decision):** the player types any item name. An entry has a name, a quantity, a completed flag and a nullable `itemId`. Until Phase 3 adds a "link to a real item" step, `itemId` is null and the price key is the normalized name. Phase 2 prices are fake (derived from the name, labelled "placeholder" on screen). In Phase 3 an unlinked name has no real price and reports UNAVAILABLE; it is never guessed.
+
+**Limits:** list name 40 characters, item name 60, quantity 1 to 1,000,000; list names are unique ignoring case and extra spaces.
+
+**Completion flow:** `ListService` builds a `GoalSnapshot` (with the prices at that moment), calls `CompletionListener`, and only then marks the list completed. If the listener throws, the list stays active and the change is undone. Phase 2 passes a listener that only logs; Phase 6 replaces it with the history.
 
 **SidequestService**: create, rename, delete, add/remove entries, complete, `promote(sidequestId)` (via `ListService`).
 
 **RecipeService**: `RecipeResult breakdown(ItemId, int qty)` returns a breakdown or "recipe unavailable".
 
-**Store**: `JsonFileStore<T>` with `load()` and `save(T)`. It writes a temp file, moves it into place atomically, and keeps one `.bak`. Every file carries `schemaVersion`. Intended rule: loaders migrate forward and never drop unknown data silently. **Phase 1 limitation:** `JsonFileStore` maps JSON onto Java classes with Gson, so unknown JSON fields are dropped on the next save, and a file with a newer schema version is only detected by `SkyLedgerApp` (it logs a warning and does not rewrite the config). Real migration support is added in the first phase that changes a persisted format (Phase 2).
+**Store**: `JsonFileStore<T>` with `load()` and `save(T)`. It writes a temp file, moves it into place atomically, and keeps one `.bak`. Every file carries `schemaVersion`. Intended rule: loaders migrate forward and never drop unknown data silently. **Phase 1 limitation:** `JsonFileStore` maps JSON onto Java classes with Gson, so unknown JSON fields are dropped on the next save, and a file with a newer schema version is only detected by `SkyLedgerApp` (it logs a warning and does not rewrite the config). Phase 2 adds `lists.json` at schema version 1, so no migration was needed yet. `ListService` treats a file with a newer schema version as read-only so that nothing is lost; real migration support is added in the first phase that changes an existing persisted format.
+
+**AsyncSaver (Phase 2):** `AsyncSaver<T>` serializes the data to JSON on the calling thread, then writes the file on one background thread through `JsonFileStore`. It remembers the last error (`lastError()`), and `close()` waits up to 5 seconds for pending writes; `SkyLedgerApp` registers a JVM shutdown hook that calls it. The first load of each file still happens on the client thread at startup, which is acceptable for small files.
 
 ## 7. Pricing design (Feature C)
 
@@ -229,7 +237,7 @@ No two agents edit the same file. Interfaces are written by Agent 1 first.
 | Phase | Scope |
 |---|---|
 | 1 | Gradle project, `fabric.mod.json`, client entrypoint, `SkyLedgerApp` wiring, keybind and command, empty main menu, config, `JsonFileStore` |
-| 2 | Priority lists with placeholder prices, auto-completion rule, persistence. Items typed by id (no picker yet) |
+| 2 | Priority lists with placeholder prices, auto-completion rule, persistence. Items typed as free text (confirmed 2026-12-17); real item linking in Phase 3 |
 | 3 | Item catalog and picker, Bazaar and lowest BIN, cache, refresh gate, real cost totals |
 | 4 | Sidequests and promotion |
 | 5 | Recipe breakdown |
@@ -249,6 +257,8 @@ Goal completion logic arrives in Phase 2 (list auto-completion) with the `Comple
 5. The `catalog` package stays as its own module.
 6. The toolchain pins in section 2 are accepted **provisionally**. At the start of Phase 1, before any build file is generated, I recheck compatibility and the available stable versions of Loader, Loom, Gradle and Fabric API, and report any change to you.
 
-**Deferred, asked in the phase that needs them:** item entry method (Phase 2); which Bazaar price counts toward remaining cost, with instant-buy as my default, and whether to scan auctions ourselves or use a community feed (Phase 3); promotion semantics, including whether the original creation date is kept and whether it creates a new list (Phase 4); recipe delivery (runtime download vs bundled snapshot), forge recipes, and multiple recipes per item (Phase 5); the mod's own license (before any public release).
+**Confirmed by you on 2026-12-17 (Phase 2):** items are added by typing any free-text name; placeholder prices are derived from the item name.
+
+**Deferred, asked in the phase that needs them:** which Bazaar price counts toward remaining cost, with instant-buy as my default, and whether to scan auctions ourselves or use a community feed (Phase 3); promotion semantics, including whether the original creation date is kept and whether it creates a new list (Phase 4); recipe delivery (runtime download vs bundled snapshot), forge recipes, and multiple recipes per item (Phase 5); the mod's own license (before any public release).
 
 **Prerequisites for Phase 1 (not blocking Phase 0 approval):** JDK 25 installed and which IDE you use.
