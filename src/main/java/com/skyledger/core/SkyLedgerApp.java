@@ -1,10 +1,17 @@
 package com.skyledger.core;
 
+import com.skyledger.api.HypixelApi;
+import com.skyledger.api.JavaHttpSource;
+import com.skyledger.catalog.CatalogData;
+import com.skyledger.catalog.CatalogService;
+import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.common.CompletionListener;
 import com.skyledger.lists.ListService;
 import com.skyledger.lists.ListsData;
-import com.skyledger.pricing.PlaceholderPriceService;
+import com.skyledger.pricing.BazaarModeSetting;
+import com.skyledger.pricing.CachedPriceService;
+import com.skyledger.pricing.PriceCacheData;
 import com.skyledger.pricing.PriceService;
 import com.skyledger.storage.AsyncSaver;
 import com.skyledger.storage.JsonFileStore;
@@ -21,17 +28,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Wires SkyLedger together. This is the only place where services are constructed; each one
  * receives its dependencies through its constructor (there is no global registry).
  *
- * <p>Phase 2 adds priority lists with placeholder prices. Later phases add services here, in
+ * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog. Later phases add services here, in
  * dependency order, and add entries to the menu.
  */
 public final class SkyLedgerApp {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("skyledger/app");
+	private static final String USER_AGENT = "SkyLedger-Fabric-Mod/0.1 (client-side)";
 
 	private final SkyLedgerConfig config;
 	private final List<MenuEntry> menuEntries;
@@ -72,13 +82,45 @@ public final class SkyLedgerApp {
 		}
 
 		Clock clock = Clock.systemDefaultZone();
-		PriceService prices = new PlaceholderPriceService(clock);
+
+		// Writes are queued on background threads; the shutdown hook makes sure the last ones finish on exit.
+		AsyncSaver<SkyLedgerConfig> configSaver = new AsyncSaver<>(configStore, "skyledger-config-saver");
+		BazaarModeSetting bazaarMode = new BazaarModeSetting(config.getBazaarMode(), mode -> {
+			config.setBazaarMode(mode);
+			// A config written by a newer version is never overwritten.
+			if (config.getSchemaVersion() <= SkyLedgerConfig.CURRENT_SCHEMA_VERSION) {
+				configSaver.save(config);
+			}
+		});
+
+		// All network work runs on these two daemon threads, never on the client thread.
+		ExecutorService priceWorker = daemonExecutor("skyledger-prices");
+		ExecutorService catalogWorker = daemonExecutor("skyledger-catalog");
+		HypixelApi api = new HypixelApi(new JavaHttpSource(USER_AGENT));
+
+		JsonFileStore<CatalogData> catalogStore =
+				new JsonFileStore<>(dataDirectory.resolve("items.json"), CatalogData.class, CatalogData::new);
+		AsyncSaver<CatalogData> catalogSaver = new AsyncSaver<>(catalogStore, "skyledger-items-saver");
+		CatalogService catalog = new CatalogService(api, catalogStore.load(), catalogSaver, catalogWorker, clock);
+
+		JsonFileStore<PriceCacheData> priceStore =
+				new JsonFileStore<>(dataDirectory.resolve("prices.json"), PriceCacheData.class, PriceCacheData::new);
+		AsyncSaver<PriceCacheData> priceSaver = new AsyncSaver<>(priceStore, "skyledger-prices-saver");
+		PriceService prices = new CachedPriceService(api, priceStore.load(), priceSaver, bazaarMode,
+				priceWorker, clock, CachedPriceService.Timings.defaults(), catalog::addDiscovered);
 
 		JsonFileStore<ListsData> listsStore =
 				new JsonFileStore<>(dataDirectory.resolve("lists.json"), ListsData.class, ListsData::new);
 		AsyncSaver<ListsData> listsSaver = new AsyncSaver<>(listsStore, "skyledger-lists-saver");
-		// Writes are queued on a background thread; this makes sure the last one finishes on exit.
-		Runtime.getRuntime().addShutdownHook(new Thread(listsSaver::close, "skyledger-shutdown"));
+
+		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+			priceWorker.shutdownNow();
+			catalogWorker.shutdownNow();
+			listsSaver.close();
+			priceSaver.close();
+			catalogSaver.close();
+			configSaver.close();
+		}, "skyledger-shutdown"));
 
 		// Phase 6 replaces this with the goal history. Until then a completed goal is only logged.
 		CompletionListener completionListener = snapshot -> LOGGER.info(
@@ -87,7 +129,7 @@ public final class SkyLedgerApp {
 
 		ListService lists = new ListService(listsStore.load(), listsSaver, prices, completionListener, clock);
 
-		return new SkyLedgerApp(config, buildMenu(lists));
+		return new SkyLedgerApp(config, buildMenu(lists, catalog));
 	}
 
 	public SkyLedgerConfig config() {
@@ -99,13 +141,21 @@ public final class SkyLedgerApp {
 		return new MainMenuScreen(parent, menuEntries);
 	}
 
-	private static List<MenuEntry> buildMenu(ListService lists) {
+	private static List<MenuEntry> buildMenu(ListService lists, ItemCatalog catalog) {
 		return List.of(
-				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists)),
+				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists, catalog)),
 				MenuEntry.planned(Component.translatable("skyledger.menu.sidequests")),
 				MenuEntry.planned(Component.translatable("skyledger.menu.recipes")),
 				MenuEntry.planned(Component.translatable("skyledger.menu.history")),
 				MenuEntry.planned(Component.translatable("skyledger.menu.dashboard"))
 		);
+	}
+
+	private static ExecutorService daemonExecutor(String name) {
+		return Executors.newSingleThreadExecutor(runnable -> {
+			Thread thread = new Thread(runnable, name);
+			thread.setDaemon(true);
+			return thread;
+		});
 	}
 }

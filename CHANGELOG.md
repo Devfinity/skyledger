@@ -1,5 +1,44 @@
 # CHANGELOG.md — SkyLedger
 
+## Phase 3, revision 4 — typo search fix (delivered, awaiting your test)
+- **Bug (your test 7):** typing "pungein" showed Key, Trap, Decoy, Hammer... instead of Penguin. Cause: the typo search also compared your word with words inside item ids, and ids like DUNGEON_KEY are as close to "pungein" as "penguin" is. Ties were sorted by shorter name first, so short-named items filled all 7 rows and pushed Penguin out.
+- **Fix:** a typo match on a word of the item's *name* now ranks better than one that only matches an id word (`CatalogService.fuzzyScore`, 3 steps penalty). Exact search is unchanged.
+- Reproduced before the fix and verified after, in my sandbox with a small program (Key/Trap/... plus Penguin Bed). New test `aTypoPrefersNameWordsOverIdWords` (100 tests expected). The full suite was not re-run by me; run `./gradlew test`.
+- **Pets first (your test feedback):** when several items match equally well, real pets (`PET_...` ids, not pet skins or pet items) are listed before cosmetics such as Penguin Bed. New test `aPetIsListedBeforeEquallyGoodCosmetics` (101 tests expected). Same sandbox method as above.
+- Known leftover: id-only typo matches (like Key) can still appear *below* the real matches.
+
+## Phase 3, revision 2 — your test feedback (delivered, awaiting your test)
+From your first test of Phase 3:
+- **Search while typing.** The Add and Edit item form now shows matching items under the name box as you type, each with an icon. Click, Up/Down, or Enter (takes the highlighted or else the first match). The picked item is linked at once; the separate Link button, picker screen and "Linked to ..." text are gone. If nothing matches, the entry is a custom item without a price. Typos are tolerated ("pungein" finds Penguin).
+- **Pets, enchanted books, runes, potions, attribute shards are no longer skipped.** They are priced under keys built from their own data (pets: type and rarity, level 1 only; books: the Bazaar's `ENCHANTMENT_<NAME>_<LEVEL>` id) and the catalog learns them from Bazaar and auction answers, so they can be picked. Enchantments missing from Hypixel's item list now come from the Bazaar product list.
+- **Update status only on the lists overview**, not inside a list.
+- **"Update failed: null".** The message now always names the exception, errors are logged with their full stack trace, the HTTP client uses HTTP/1.1 with one retry after a connection error, and saving prices cannot fail a download. I could not reproduce the failure, so the cause is not confirmed (TESTING.md C).
+- **Auction scan no longer waits for the Bazaar.** Pets, runes, potions and shards are scanned even while the Bazaar is down. The status line shows scan progress.
+- Item icons beside names (plain Minecraft icons; texture-pack looks are planned, ARCHITECTURE.md 7.6).
+- 99 tests (19 new), mocked data only.
+
+## Phase 3, revision 1 — API corrections before testing (delivered, awaiting your test)
+Your task asked me to check the official documentation first. I fetched it (api.hypixel.net, stored copy of 2026-12-17) and compared it with the first Phase 3.
+- **Already correct:** public endpoints without a key; asynchronous refresh on background threads; one refresh at a time; cache with a time per item; a failed refresh keeps old prices; fresh, stale and unavailable states; last refresh time shown; the auction scan commits only if every page was fetched; no automated actions of any kind.
+- **Corrected:** the Buy order mode is now the highest existing buy order plus 0.1 (before: `sellPrice`, which is the instant-sell price, so the two meanings were mixed up).
+- **Added:** instant buy price, instant sell price, lowest sell offer, highest buy order (with sizes) and order counts are stored and shown on a new **Info** button per linked item (`InfoScreen`).
+- **Added:** a data check that warns on screen if buy and sell values look reversed, because the documentation does not say which side is which.
+- **Added:** HTTP 429 handling with `Retry-After` (all refreshes pause, at least 5 minutes, shown on screen). The documentation does not list 429 for these endpoints.
+- **Added:** auction scan hardening: page number must match, the page count may change during a scan and is followed, claimed and already ended listings are ignored, and a scan with no `bin` field or no BIN listings fails instead of reporting an empty result. The documentation's sample for active auctions has no `bin` field.
+- **Tests:** 12 new (79 in total): Bazaar order books, claimed/ended listings, `bin` accounting, buy order price, details, reversed-field warning (both ways), rate limit, growing page count, wrong page number, missing `bin`, incomplete scan keeping old values.
+- **Gradle:** I tried a real Gradle run in my sandbox, but it cannot download JUnit and Gson (Maven Central is blocked), so no Gradle test run happened. The tests ran with `javac` and a stand-in runner. Everything about the real API is still unverified.
+
+## Phase 3 — Pricing Integration (delivered, awaiting your test)
+- Decisions from you (2026-12-18): switchable Bazaar price, own auction scan, picker with suggestions.
+- Real prices replace the placeholders: Bazaar (instant buy or buy order, switchable with a button, saved in `config.json`) and lowest Buy-It-Now from a background scan of Hypixel's auction pages.
+- Cache in `prices.json` with a timestamp per item. FRESH after a refresh, STALE when old (still shown, with its age), UNAVAILABLE with a reason (not linked, loading, not for sale, too old). A failed refresh never removes prices; the auction scan is all-or-nothing.
+- Refresh gate: one refresh at a time, minimum intervals, backoff after failures, no download when no linked item is on an open list, auction scan only when an item is not on the Bazaar. Lists screens ask when they open; Refresh prices button for manual refreshes.
+- Item list (`items.json`, downloaded at most weekly) and `ItemPickerScreen`: after adding an item, or renaming it, you pick the matching SkyBlock item; a Link button handles the rest. Unlinked items have no price and are counted separately.
+- Lists screens show a price status line, per-item price lines with source and age, and combined totals that say how many items are unlinked, old or unpriced.
+- `PlaceholderPriceService` deleted. `ItemInfo` placed in `common` to avoid a package cycle.
+- Tests: 67 in total (27 list, 12 price service, 8 parser, 3 catalog, plus the earlier 17), all passing in my sandbox against canned JSON written from the API documentation.
+- Not verified: real Hypixel answers (my sandbox cannot reach the API), the Gradle build, the Minecraft launch, `keyPressed(KeyEvent)` and other Minecraft names.
+
 ## Phase 2 — Priority Lists Foundation (delivered, awaiting your test)
 - Priority lists: create, rename, delete; add, edit and remove items (free-text names, quantity 1 to 1,000,000); check boxes; per-list and combined remaining cost; paging instead of scrolling.
 - Placeholder prices derived from the item name through the new `PriceService` interface; labelled "(placeholder)". Items without a price are counted separately, never as 0.

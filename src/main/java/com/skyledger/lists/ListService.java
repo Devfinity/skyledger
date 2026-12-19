@@ -7,14 +7,21 @@ import com.skyledger.common.ItemKeys;
 import com.skyledger.pricing.PriceLookup;
 import com.skyledger.pricing.PriceService;
 import com.skyledger.pricing.PriceState;
+import com.skyledger.pricing.PriceStatus;
+import com.skyledger.pricing.RefreshResult;
+import com.skyledger.pricing.UnavailableReason;
+import com.skyledger.pricing.BazaarDetails;
+import com.skyledger.pricing.BazaarMode;
 import com.skyledger.storage.AsyncSaver;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * All rules for priority lists. The screens call this class and never change lists directly.
@@ -167,8 +174,25 @@ public final class ListService {
 		ListEntry entry = requireEntry(list, entryId);
 		validateItemName(rawName).ifPresent(ListService::fail);
 		checkQuantity(quantity);
-		entry.setName(clean(rawName));
+		String newName = clean(rawName);
+		if (!ItemKeys.normalize(newName).equals(ItemKeys.normalize(entry.getName()))) {
+			// A different name means a different item: the old link no longer applies.
+			entry.unlink();
+		}
+		entry.setName(newName);
 		entry.setQuantity(quantity);
+		persist();
+	}
+
+	/** Links an entry to a real SkyBlock item; the entry takes the item's official name. */
+	public void linkEntry(String listId, String entryId, String itemId, String officialName) {
+		requireWritable();
+		PriorityList list = requireActive(listId);
+		ListEntry entry = requireEntry(list, entryId);
+		if (itemId == null || itemId.isBlank() || officialName == null || officialName.isBlank()) {
+			throw new ListException("That item cannot be linked.");
+		}
+		entry.link(itemId, officialName);
 		persist();
 	}
 
@@ -260,8 +284,50 @@ public final class ListService {
 
 	// ---- prices and totals ----
 
+	/** The price of one unit. An entry that is not linked to a real item has no price. */
 	public PriceLookup priceOf(ListEntry entry) {
-		return prices.lookup(entry.priceKey());
+		if (!entry.isLinked()) {
+			return PriceLookup.unavailable(UnavailableReason.NOT_LINKED);
+		}
+		return prices.lookup(entry.getItemId());
+	}
+
+	/** Item ids of linked entries on active lists: the items that prices are needed for. */
+	public Set<String> wantedItemIds() {
+		Set<String> ids = new LinkedHashSet<>();
+		for (PriorityList list : data.mutableLists()) {
+			if (list.isCompleted()) {
+				continue;
+			}
+			for (ListEntry entry : list.getEntries()) {
+				if (entry.isLinked() && !entry.isCompleted()) {
+					ids.add(entry.getItemId());
+				}
+			}
+		}
+		return ids;
+	}
+
+	/** Asks the price service to refresh the prices these lists need. Returns at once. */
+	public RefreshResult requestPriceRefresh(boolean manual) {
+		return prices.requestRefresh(wantedItemIds(), manual);
+	}
+
+	public PriceStatus priceStatus() {
+		return prices.status();
+	}
+
+	/** Bazaar buy/sell details of a linked entry, if it is a Bazaar product with data. */
+	public Optional<BazaarDetails> bazaarDetails(ListEntry entry) {
+		return entry.isLinked() ? prices.bazaarDetails(entry.getItemId()) : Optional.empty();
+	}
+
+	public BazaarMode bazaarMode() {
+		return prices.bazaarMode();
+	}
+
+	public void setBazaarMode(BazaarMode mode) {
+		prices.setBazaarMode(mode);
 	}
 
 	public CostSummary summarize(PriorityList list) {
@@ -271,7 +337,7 @@ public final class ListService {
 		int completed = 0;
 		int unpriced = 0;
 		int stale = 0;
-		boolean placeholder = false;
+		int unlinked = 0;
 		for (ListEntry entry : list.getEntries()) {
 			if (entry.isCompleted()) {
 				completed++;
@@ -279,15 +345,15 @@ public final class ListService {
 				remaining++;
 			}
 			PriceLookup price = priceOf(entry);
+			if (!entry.isLinked()) {
+				unlinked++;
+			}
 			if (!price.hasPrice()) {
 				unpriced++;
 				continue;
 			}
 			if (price.state() == PriceState.STALE) {
 				stale++;
-			}
-			if (price.method() != null && price.method().name().equals("PLACEHOLDER")) {
-				placeholder = true;
 			}
 			double line = price.coins() * entry.getQuantity();
 			if (entry.isCompleted()) {
@@ -296,7 +362,7 @@ public final class ListService {
 				remainingCoins += line;
 			}
 		}
-		return new CostSummary(remainingCoins, completedCoins, remaining, completed, unpriced, stale, placeholder);
+		return new CostSummary(remainingCoins, completedCoins, remaining, completed, unpriced, stale, unlinked);
 	}
 
 	/** Totals over all active lists (completed lists are history, not open costs). */
@@ -331,7 +397,7 @@ public final class ListService {
 			}
 			items.add(new GoalSnapshot.Item(
 					entry.getName(),
-					entry.priceKey(),
+					entry.snapshotKey(),
 					entry.getQuantity(),
 					unit,
 					price.method() == null ? null : price.method().name(),

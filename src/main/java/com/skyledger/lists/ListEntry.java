@@ -14,7 +14,7 @@ public final class ListEntry {
 
 	private String id;
 	private String name;
-	/** Real SkyBlock item id once the entry is linked to an item (added in Phase 3); null until then. */
+	/** Real SkyBlock item id once the player linked the entry to an item; null while only a typed name exists. */
 	private String itemId;
 	private int quantity = 1;
 	private boolean completed;
@@ -50,12 +50,13 @@ public final class ListEntry {
 		return completed;
 	}
 
-	/** What the pricing layer should look up: the linked item id if there is one, else the typed name. */
-	public String priceKey() {
-		if (itemId != null && !itemId.isBlank()) {
-			return itemId;
-		}
-		return ItemKeys.normalize(name);
+	public boolean isLinked() {
+		return itemId != null && !itemId.isBlank();
+	}
+
+	/** What goal snapshots record as the item's identity: the item id, or the normalized typed name if unlinked. */
+	public String snapshotKey() {
+		return isLinked() ? itemId : ItemKeys.normalize(name);
 	}
 
 	void setName(String name) {
@@ -64,6 +65,15 @@ public final class ListEntry {
 
 	void setQuantity(int quantity) {
 		this.quantity = quantity;
+	}
+
+	void link(String itemId, String canonicalName) {
+		this.itemId = itemId;
+		this.name = canonicalName;
+	}
+
+	void unlink() {
+		this.itemId = null;
 	}
 
 	void setCompleted(boolean completed) {

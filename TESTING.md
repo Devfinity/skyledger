@@ -21,7 +21,57 @@ A feature is never called complete on level 1 alone.
 
 ---
 
-# Phase 2 — Priority Lists Foundation
+# Phase 3 — Pricing Integration (revision 2: search while typing, pets and books)
+
+## A. Add the files
+1. Unzip `skyledger-phase3-rev3.zip` over your repository at the repo root (`unzip -o ...`).
+2. **Delete three old files by hand** (a zip cannot delete files; skip any you no longer have):
+   ```
+   rm src/main/java/com/skyledger/pricing/PlaceholderPriceService.java
+   rm src/test/java/com/skyledger/pricing/PlaceholderPriceServiceTest.java
+   rm src/main/java/com/skyledger/ui/ItemPickerScreen.java
+   ```
+   `ItemPickerScreen` is gone: the item is now picked while typing in the Add item form.
+3. Run `./gradlew build`. Expected: `BUILD SUCCESSFUL` and **101 tests**. If it fails, send me the red error text. **Most likely build error:** one of the three new Minecraft names listed in section C (item icons). Send me the line and I will fix it.
+
+## B. Test in the game (`./gradlew runClient`, internet needed)
+| # | Action | Expected |
+|---|---|---|
+| 1 | Open Priority Lists | The status line and the **Refresh prices** and **Bazaar** buttons are on this screen. |
+| 2 | Open a list | **No** update/status line inside the list, no "Linked" text, no Link button. |
+| 3 | Add item. Type "penguin" slowly | After a moment (the item list downloads once) a list of matches appears **under the box while you type**, each with an icon. Pets appear after the first auction scan has run (see 11). |
+| 4 | Type "hyperion", press Enter | The first match is picked (the box shows the official name), the cursor moves to Quantity. Enter again saves. The row has an icon, the name and a price line. |
+| 5 | Type "enchanted diamond", press Down twice, Enter | The third match is picked, not the first. Clicking a match with the mouse also works. |
+| 6 | Type "legion" | Enchantment books such as "Ultimate Legion V (Enchanted Book)" appear. Type "legion 5": the level-5 book comes first. |
+| 7 | Type "pungein" (a typo) | Penguin items (e.g. "Penguin Bed", the Penguin pet) appear at or near the top, not Key/Trap/Decoy. (Revision 4 fix.) |
+| 8 | Type a name that matches nothing and press Save | A note says it will be saved as a custom item; the row says "no price: custom item". |
+| 9 | Press **Info** on a Bazaar item and compare with the in-game Bazaar | Instant buy price near *Buy Instantly*; instant sell price near *Sell Instantly*. **Please check this.** If swapped, tell me. |
+| 10 | On the lists screen press **Bazaar: Instant buy** | Switches to "Buy order" (highest buy order + 0.1) and back; prices change at once. |
+| 11 | Add "Griffin Feather", then a pet, a book, a rune | They get prices. Pets and runes need the auction scan: the status line shows "Updating prices (auctions 12/58)" while it runs. Pets show "(lowest BIN)". |
+| 12 | Edit a linked item, change only the quantity | The link and price stay. |
+| 13 | Edit an item and retype its name, press Enter | You can pick another item; the entry gets the new link. |
+| 14 | Quit, start again | Items with icons and prices return at once, marked "old" when stale. |
+| 15 | Internet off, press Refresh prices | A red message that **names the error** (for example "UnknownHostException ..."). It must never say "null". Old prices stay. |
+| 16 | If the Bazaar still fails with internet on | Send me the red message **and** the lines in `run/logs/latest.log` that contain "Bazaar refresh failed" (they now include the full error). |
+| 17 | Compare a lowest BIN with the in-game Auction House | Near the cheapest Buy It Now. For pets it is the cheapest listing of that type and rarity at **level 1 only and without skin or tier boost**. |
+| 18 | Smoothness while "Updating prices" shows | No stutter. |
+
+## C. What I could not verify (please tell me if any step above disagrees)
+- **Why the Bazaar failed with "null" for you.** I could not reproduce it (my sandbox cannot reach Hypixel). A likely cause is a network error whose Java exception has no message (the old text printed that as "null"). I changed three things: the message now always names the exception, the HTTP client now uses HTTP/1.1 and retries a request once after a connection error, and saving prices can no longer turn a downloaded answer into a "failed" one. Step 16 tells me whether that was enough.
+- **Hypixel response shapes**, **`item_bytes` layout** (`i[0].tag.ExtraAttributes.id`, `Count`), **`bin` in active auctions**, **rate limits**: as before, written from the documentation, not measured.
+- **The data layout of pets, books, runes, potions, shards.** I read `petInfo` (a JSON string with `type`, `tier`, `skin`, `heldItem`), `enchantments`, `runes`, `potion`/`potion_level`, `attributes` from `ExtraAttributes`. This is my understanding of the format, not verified. If pets never show a price after a full scan, tell me.
+- **Which Bazaar field is which**: as before; the mod warns if most products look reversed.
+- **Item icons.** They are the plain Minecraft icon for the item's material (player head for pets, enchanted book for books). Old Minecraft material names are translated to new ones by a list I wrote; unknown ones show paper. Showing Furfsky or other texture-pack looks is planned, not built (ARCHITECTURE.md 7.6).
+- **Minecraft 26.2 names used for the first time (a build error is most likely one of these):** `GuiGraphicsExtractor#item(ItemStack, int, int)`, `BuiltInRegistries.ITEM.getValue(Identifier)`, `Button#visible`. Still unverified from before: `Screen#keyPressed(KeyEvent)`, `getFocused()`, `setFocused(...)`.
+
+## D. Unit tests (Phase 3), 101 in total (99 + 2 added in revision 4)
+- `ParsersTest` (11), `CatalogServiceTest` (7), `CachedPriceServiceTest` (25), `ListServiceTest` (27), plus the Phase 1 and 2 tests (`JsonFileStoreTest` 10, `GoalSnapshotTest` 5, `AsyncSaverTest` 2).
+- New in revision 2: `AuctionItemKeysTest` (10): ordinary id, pet key and catalog entry, tiers never share a key, skinned / tier-boosted / info-less pets skipped, single-enchantment book uses the Bazaar id, multi-enchantment book skipped, runes and potions, unsupported families skipped, a page keeps pet listings under their keys. `ItemNamesTest` (2): names and old-to-new material names. `CatalogServiceTest` +4: discovered items searchable (also "legion 5"), they survive restart and an item-list refresh, typo search, discovered items alone do not count as a downloaded list. `CachedPriceServiceTest` +4: an exception without a message is still described; pets are priced while the Bazaar is down; book, pet and rune keys match what the catalog learns; a Bazaar outage does not start a full scan for ordinary items.
+- Mocked JSON only; no live API call. Sandbox result: 99 passed, 0 failed with `javac` and a stand-in runner. A real Gradle run was not possible there (Maven Central blocked), so the real JUnit run is yours (A3). The screens were type-checked only against my own Minecraft stubs.
+
+---
+
+# Phase 2 — Priority Lists Foundation (approved)
 
 ## A. Add the files
 1. Copy the files from the Phase 2 zip over your repository (the zip has no wrapping folder; paths start at `src/` and the `.md` files). Files marked REPLACE in FILE_MANIFEST.md overwrite the old ones. Your Gradle wrapper and `build.gradle` are untouched.

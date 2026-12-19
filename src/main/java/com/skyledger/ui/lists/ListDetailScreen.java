@@ -1,21 +1,25 @@
 package com.skyledger.ui.lists;
 
+import com.skyledger.catalog.ItemCatalog;
+import com.skyledger.common.ItemInfo;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.lists.CostSummary;
 import com.skyledger.lists.ListEntry;
 import com.skyledger.lists.ListException;
 import com.skyledger.lists.ListService;
 import com.skyledger.lists.PriorityList;
-import com.skyledger.pricing.PriceLookup;
-import com.skyledger.pricing.PriceState;
 import com.skyledger.ui.ConfirmDialogScreen;
 import com.skyledger.ui.FormScreen;
+import com.skyledger.ui.InfoScreen;
+import com.skyledger.ui.ItemFormScreen;
+import com.skyledger.ui.ItemIcons;
 import com.skyledger.ui.UiText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,25 +40,27 @@ public final class ListDetailScreen extends Screen {
 	private record Notice(String text, int color) {
 	}
 
-	/** Text drawn next to a row's buttons. */
-	private record RowText(String name, String price, int priceColor, int y) {
+	/** What is drawn next to a row's buttons. The price line is worked out every frame so it follows live price updates. */
+	private record RowText(ListEntry entry, String name, int textWidth, int y, int textX) {
 	}
 
 	private final Screen parent;
 	private final ListService lists;
+	private final ItemCatalog catalog;
 	private final String listId;
 	private final Notice notice;
 	private final List<RowText> rowTexts = new ArrayList<>();
 	private int page;
 
-	public ListDetailScreen(Screen parent, ListService lists, String listId) {
-		this(parent, lists, listId, 0, null);
+	public ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, String listId) {
+		this(parent, lists, catalog, listId, 0, null);
 	}
 
-	private ListDetailScreen(Screen parent, ListService lists, String listId, int page, Notice notice) {
+	private ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, String listId, int page, Notice notice) {
 		super(Component.translatable("skyledger.lists.detail.title"));
 		this.parent = parent;
 		this.lists = lists;
+		this.catalog = catalog;
 		this.listId = listId;
 		this.page = page;
 		this.notice = notice;
@@ -63,6 +69,8 @@ public final class ListDetailScreen extends Screen {
 	@Override
 	protected void init() {
 		rowTexts.clear();
+		// Asking is cheap: the refresh gate decides whether anything is downloaded.
+		lists.requestPriceRefresh(false);
 		Optional<PriorityList> found = lists.find(listId);
 		if (found.isEmpty()) {
 			this.minecraft.gui.setScreen(parent);
@@ -129,6 +137,13 @@ public final class ListDetailScreen extends Screen {
 
 		int removeX = x + panelWidth - 20;
 		int editX = removeX - 40;
+		int leftmostButton = editX;
+		int slotX = editX - 40;
+		if (entry.isLinked()) {
+			this.addRenderableWidget(Button.builder(Component.translatable("skyledger.lists.info"), clicked -> openInfo(entry))
+					.bounds(slotX, y, 38, 20).build());
+			leftmostButton = slotX;
+		}
 		Button edit = Button.builder(Component.translatable("skyledger.lists.edit"), clicked -> openEditForm(entry))
 				.bounds(editX, y, 38, 20).build();
 		edit.active = !locked;
@@ -138,26 +153,10 @@ public final class ListDetailScreen extends Screen {
 		remove.active = !locked;
 		this.addRenderableWidget(remove);
 
-		int textX = x + 28;
-		int textWidth = editX - textX - 4;
+		int textX = x + 28 + ItemIcons.SIZE + 4;
+		int textWidth = leftmostButton - textX - 4;
 		String name = UiText.truncate(this.font, entry.getQuantity() + " x " + entry.getName(), textWidth);
-		PriceLookup price = lists.priceOf(entry);
-		String priceText;
-		int priceColor = UiText.GREY;
-		if (!price.hasPrice()) {
-			priceText = Component.translatable("skyledger.lists.price.unavailable").getString();
-			priceColor = UiText.RED;
-		} else {
-			priceText = CoinFormat.format(price.coins()) + " ea = " + CoinFormat.format(price.coins() * entry.getQuantity());
-			if (price.method() != null && price.method().name().equals("PLACEHOLDER")) {
-				priceText += " " + Component.translatable("skyledger.lists.price.placeholder").getString();
-			}
-			if (price.state() == PriceState.STALE) {
-				priceText += " " + Component.translatable("skyledger.lists.price.stale").getString();
-				priceColor = UiText.YELLOW;
-			}
-		}
-		rowTexts.add(new RowText(name, UiText.truncate(this.font, priceText, textWidth), priceColor, y));
+		rowTexts.add(new RowText(entry, name, textWidth, y, textX));
 	}
 
 	@Override
@@ -188,6 +187,7 @@ public final class ListDetailScreen extends Screen {
 		if (!notes.isEmpty()) {
 			UiText.centered(graphics, this.font, UiText.truncate(this.font, notes, this.width - 20), center, 36, UiText.YELLOW);
 		}
+		// The price update status is shown on the lists overview only, not inside a list.
 		if (list.isCompleted()) {
 			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.locked").getString(), center, 48, UiText.GREY);
 		}
@@ -197,9 +197,15 @@ public final class ListDetailScreen extends Screen {
 			UiText.centered(graphics, this.font, UiText.truncate(this.font, shown.text(), this.width - 20), center, list.isCompleted() ? 57 : 48, shown.color());
 		}
 
+		Instant now = Instant.now();
 		for (RowText row : rowTexts) {
-			UiText.left(graphics, this.font, row.name(), x + 28, row.y() + 1, UiText.WHITE);
-			UiText.left(graphics, this.font, row.price(), x + 28, row.y() + 11, row.priceColor());
+			String material = row.entry().isLinked()
+					? catalog.find(row.entry().getItemId()).map(ItemInfo::material).orElse(null)
+					: null;
+			ItemIcons.draw(graphics, material, x + 28, row.y() + 2);
+			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 1, UiText.WHITE);
+			PriceText.Line price = PriceText.entry(lists.priceOf(row.entry()), row.entry().getQuantity(), now);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 11, price.color());
 		}
 		if (list.getEntries().isEmpty()) {
 			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.detail.empty").getString(), center, FIRST_ROW_Y + 8, UiText.GREY);
@@ -228,7 +234,7 @@ public final class ListDetailScreen extends Screen {
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
-		return new ListDetailScreen(parent, lists, listId, atPage, withNotice);
+		return new ListDetailScreen(parent, lists, catalog, listId, atPage, withNotice);
 	}
 
 	/** Runs a change, then returns the screen to show: this list again, or the parent if it vanished. */
@@ -292,37 +298,54 @@ public final class ListDetailScreen extends Screen {
 	}
 
 	private void openAddForm() {
-		this.minecraft.gui.setScreen(new FormScreen(
-				Component.translatable("skyledger.lists.form.add"),
-				List.of(new FormScreen.Field(Component.translatable("skyledger.lists.field.item"), "", ListService.MAX_ITEM_NAME_LENGTH),
-						new FormScreen.Field(Component.translatable("skyledger.lists.field.quantity"), "1", 7)),
-				refreshed(page, null),
-				values -> submitEntry(values, null),
+		this.minecraft.gui.setScreen(new ItemFormScreen(
+				Component.translatable("skyledger.lists.form.add"), catalog, "", null, "1",
+				ListService.MAX_ITEM_NAME_LENGTH, refreshed(page, null),
+				(name, quantity, chosen) -> {
+					try {
+						int amount = ListService.parseQuantity(quantity);
+						ListEntry created = lists.addEntry(listId, name, amount);
+						// The item picked while typing is linked at once, so the entry has a real price straight away.
+						if (chosen != null) {
+							lists.linkEntry(listId, created.getId(), chosen.id(), chosen.name());
+						}
+						return Optional.empty();
+					} catch (ListException e) {
+						return Optional.of(e.getMessage());
+					}
+				},
 				() -> refreshed(lastPage(), null)));
 	}
 
 	private void openEditForm(ListEntry entry) {
-		this.minecraft.gui.setScreen(new FormScreen(
-				Component.translatable("skyledger.lists.form.edit"),
-				List.of(new FormScreen.Field(Component.translatable("skyledger.lists.field.item"), entry.getName(), ListService.MAX_ITEM_NAME_LENGTH),
-						new FormScreen.Field(Component.translatable("skyledger.lists.field.quantity"), Integer.toString(entry.getQuantity()), 7)),
-				refreshed(page, null),
-				values -> submitEntry(values, entry),
+		ItemInfo current = entry.isLinked()
+				? catalog.find(entry.getItemId()).orElse(new ItemInfo(entry.getItemId(), entry.getName()))
+				: null;
+		// The link only counts while the shown name is the item's name; the form clears it when the name is changed.
+		ItemInfo initial = current != null && current.name().equals(entry.getName()) ? current : null;
+		this.minecraft.gui.setScreen(new ItemFormScreen(
+				Component.translatable("skyledger.lists.form.edit"), catalog, entry.getName(), initial,
+				Integer.toString(entry.getQuantity()), ListService.MAX_ITEM_NAME_LENGTH, refreshed(page, null),
+				(name, quantity, chosen) -> {
+					try {
+						int amount = ListService.parseQuantity(quantity);
+						lists.editEntry(listId, entry.getId(), name, amount);
+						if (chosen != null && !chosen.id().equals(entry.getItemId())) {
+							lists.linkEntry(listId, entry.getId(), chosen.id(), chosen.name());
+						}
+						return Optional.empty();
+					} catch (ListException e) {
+						return Optional.of(e.getMessage());
+					}
+				},
 				() -> refreshed(page, null)));
 	}
 
-	private Optional<String> submitEntry(String[] values, ListEntry existing) {
-		try {
-			int quantity = ListService.parseQuantity(values[1]);
-			if (existing == null) {
-				lists.addEntry(listId, values[0], quantity);
-			} else {
-				lists.editEntry(listId, existing.getId(), values[0], quantity);
-			}
-			return Optional.empty();
-		} catch (ListException e) {
-			return Optional.of(e.getMessage());
-		}
+	private void openInfo(ListEntry entry) {
+		this.minecraft.gui.setScreen(new InfoScreen(
+				Component.translatable("skyledger.info.title"),
+				PriceText.details(entry, lists.priceOf(entry), lists.bazaarDetails(entry), lists.bazaarMode(), Instant.now()),
+				refreshed(page, null)));
 	}
 
 	private void openRenameForm(PriorityList list) {

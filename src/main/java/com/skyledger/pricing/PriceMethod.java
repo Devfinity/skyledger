@@ -1,10 +1,13 @@
 package com.skyledger.pricing;
 
 /**
- * How a price was obtained. Phase 2 only has placeholders. Bazaar and lowest-BIN methods are added
- * in Phase 3 (adding values to an enum does not break saved data).
+ * How a price was obtained. Names are stored in goal snapshots, so never rename a value.
  */
 public enum PriceMethod {
-	/** A made-up, repeatable number used until real market data exists. Never a real price. */
-	PLACEHOLDER
+	/** Bazaar: the price to buy right now (the API's quick_status.buyPrice). */
+	BAZAAR_INSTANT_BUY,
+	/** Bazaar: the price you would pay with a buy order (approximated by quick_status.sellPrice). */
+	BAZAAR_BUY_ORDER,
+	/** Auction house: the cheapest Buy-It-Now listing of the item, per single item. */
+	AUCTION_LOWEST_BIN
 }

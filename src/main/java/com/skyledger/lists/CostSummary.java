@@ -12,7 +12,7 @@ package com.skyledger.lists;
  * @param completedEntries entries done
  * @param unpricedEntries  entries (done or not) that have no price and are left out of the sums
  * @param staleEntries     entries whose price is older than its fresh window
- * @param usesPlaceholderPrices true if any price is a placeholder rather than a market price
+ * @param unlinkedEntries  entries not linked to a real item (these also count as unpriced)
  */
 public record CostSummary(
 		double remainingCoins,
@@ -21,9 +21,9 @@ public record CostSummary(
 		int completedEntries,
 		int unpricedEntries,
 		int staleEntries,
-		boolean usesPlaceholderPrices) {
+		int unlinkedEntries) {
 
-	public static final CostSummary EMPTY = new CostSummary(0, 0, 0, 0, 0, 0, false);
+	public static final CostSummary EMPTY = new CostSummary(0, 0, 0, 0, 0, 0, 0);
 
 	public int totalEntries() {
 		return remainingEntries + completedEntries;
@@ -37,6 +37,6 @@ public record CostSummary(
 				completedEntries + other.completedEntries,
 				unpricedEntries + other.unpricedEntries,
 				staleEntries + other.staleEntries,
-				usesPlaceholderPrices || other.usesPlaceholderPrices);
+				unlinkedEntries + other.unlinkedEntries);
 	}
 }

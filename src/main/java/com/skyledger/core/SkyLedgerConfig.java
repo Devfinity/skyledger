@@ -1,5 +1,7 @@
 package com.skyledger.core;
 
+import com.skyledger.pricing.BazaarMode;
+
 /**
  * User settings stored in {@code config/skyledger/config.json}.
  *
@@ -13,6 +15,7 @@ public final class SkyLedgerConfig {
 
 	private int schemaVersion = CURRENT_SCHEMA_VERSION;
 	private boolean debugLogging = false;
+	private BazaarMode bazaarMode = BazaarMode.INSTANT_BUY;
 
 	public SkyLedgerConfig() {
 	}
@@ -23,5 +26,14 @@ public final class SkyLedgerConfig {
 
 	public boolean isDebugLogging() {
 		return debugLogging;
+	}
+
+	/** The chosen Bazaar price. A missing or unknown value in the file falls back to instant buy. */
+	public BazaarMode getBazaarMode() {
+		return bazaarMode == null ? BazaarMode.INSTANT_BUY : bazaarMode;
+	}
+
+	public void setBazaarMode(BazaarMode mode) {
+		this.bazaarMode = mode;
 	}
 }
