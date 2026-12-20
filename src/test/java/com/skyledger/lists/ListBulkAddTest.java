@@ -121,7 +121,7 @@ class ListBulkAddTest {
 		PriorityList list = service.createList("Gear");
 		ListEntry only = service.addEntry(list.getId(), "Diamond", 1);
 		service.setEntryCompleted(list.getId(), only.getId(), true);
-		assertTrue(list.isCompleted());
+		assertTrue(service.find(list.getId()).isEmpty());
 		assertThrows(ListException.class, () -> service.mergeEntries(list.getId(), List.of(new NewEntry("Sponge", "SPONGE", 1))));
 		assertThrows(ListException.class, () -> service.mergeEntries("nope", List.of(new NewEntry("Sponge", "SPONGE", 1))));
 	}

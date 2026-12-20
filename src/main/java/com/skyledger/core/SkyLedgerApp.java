@@ -7,6 +7,9 @@ import com.skyledger.catalog.CatalogService;
 import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.common.CompletionListener;
+import com.skyledger.history.HistoryData;
+import com.skyledger.history.HistoryService;
+import com.skyledger.ui.history.HistoryScreen;
 import com.skyledger.lists.ListService;
 import com.skyledger.lists.ListsData;
 import com.skyledger.pricing.BazaarModeSetting;
@@ -42,7 +45,7 @@ import java.util.concurrent.Executors;
  * Wires SkyLedger together. This is the only place where services are constructed; each one
  * receives its dependencies through its constructor (there is no global registry).
  *
- * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog; Phase 4 adds sidequests; Phase 5 adds recipes (reached from the crafting table button on list and sidequest items). Later phases add services here, in
+ * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog; Phase 4 adds sidequests; Phase 6 adds the goal history; Phase 5 adds recipes (reached from the crafting table button on list and sidequest items). Later phases add services here, in
  * dependency order, and add entries to the menu.
  */
 public final class SkyLedgerApp {
@@ -132,6 +135,10 @@ public final class SkyLedgerApp {
 				new JsonFileStore<>(dataDirectory.resolve("recipes.json"), RecipeData.class, RecipeData::new);
 		AsyncSaver<RecipeData> recipeSaver = new AsyncSaver<>(recipeStore, "skyledger-recipes-saver");
 
+		JsonFileStore<HistoryData> historyStore =
+				new JsonFileStore<>(dataDirectory.resolve("history.json"), HistoryData.class, HistoryData::new);
+		AsyncSaver<HistoryData> historySaver = new AsyncSaver<>(historyStore, "skyledger-history-saver");
+
 		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
 			priceWorker.shutdownNow();
 			recipeWorker.shutdownNow();
@@ -139,15 +146,20 @@ public final class SkyLedgerApp {
 			catalogWorker.shutdownNow();
 			listsSaver.close();
 			sidequestsSaver.close();
+			historySaver.close();
 			priceSaver.close();
 			catalogSaver.close();
 			configSaver.close();
 		}, "skyledger-shutdown"));
 
-		// Phase 6 replaces this with the goal history. Until then a completed goal is only logged.
-		CompletionListener completionListener = snapshot -> LOGGER.info(
-				"Goal completed: '{}' ({} days, {} coins, {} unpriced items)",
-				snapshot.name(), snapshot.daysTaken(), CoinFormat.format(snapshot.totalCoins()), snapshot.unpricedItems());
+		// A completed goal goes into the history first. If that fails (for example a history file from a newer
+		// version), the exception keeps the goal active. The log line is only written after a successful record.
+		HistoryService history = new HistoryService(historyStore.load(), historySaver, clock);
+		CompletionListener completionListener = snapshot -> {
+			history.onGoalCompleted(snapshot);
+			LOGGER.info("Goal completed: '{}' ({} days, {} coins, {} unpriced items)",
+					snapshot.name(), snapshot.daysTaken(), CoinFormat.format(snapshot.totalCoins()), snapshot.unpricedItems());
+		};
 
 		ListService lists = new ListService(listsStore.load(), listsSaver, prices, completionListener, clock);
 
@@ -158,7 +170,7 @@ public final class SkyLedgerApp {
 				recipeStore.load(), recipeSaver, recipeWorker, clock);
 		RecipeService recipes = new RecipeService(recipeSource, prices, catalog);
 
-		return new SkyLedgerApp(config, buildMenu(lists, sidequests, recipes, catalog));
+		return new SkyLedgerApp(config, buildMenu(lists, sidequests, recipes, history, catalog));
 	}
 
 	public SkyLedgerConfig config() {
@@ -170,11 +182,11 @@ public final class SkyLedgerApp {
 		return new MainMenuScreen(parent, menuEntries);
 	}
 
-	private static List<MenuEntry> buildMenu(ListService lists, SidequestService sidequests, RecipeService recipes, ItemCatalog catalog) {
+	private static List<MenuEntry> buildMenu(ListService lists, SidequestService sidequests, RecipeService recipes, HistoryService history, ItemCatalog catalog) {
 		return List.of(
 				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists, catalog, recipes)),
 				MenuEntry.available(Component.translatable("skyledger.menu.sidequests"), parent -> new SidequestsScreen(parent, sidequests, catalog, recipes)),
-				MenuEntry.planned(Component.translatable("skyledger.menu.history")),
+				MenuEntry.available(Component.translatable("skyledger.menu.history"), parent -> new HistoryScreen(parent, history)),
 				MenuEntry.planned(Component.translatable("skyledger.menu.dashboard"))
 		);
 	}

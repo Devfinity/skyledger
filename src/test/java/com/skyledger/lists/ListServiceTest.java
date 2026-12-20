@@ -156,8 +156,9 @@ class ListServiceTest {
 		assertFalse(list.isCompleted());
 		assertTrue(service.setEntryCompleted(list.getId(), b.getId(), true));
 
-		assertTrue(list.isCompleted());
-		assertEquals(LocalDate.parse("2026-12-20"), list.getCompletedOn());
+		// A completed list leaves Lists; only the history keeps it.
+		assertTrue(service.find(list.getId()).isEmpty());
+		assertTrue(service.lists().isEmpty());
 		assertEquals(1, completed.size());
 		GoalSnapshot snap = completed.get(0);
 		assertEquals(3, snap.daysTaken());
@@ -183,7 +184,7 @@ class ListServiceTest {
 		service.setEntryCompleted(list.getId(), a.getId(), true);
 		assertTrue(service.wouldCompleteByRemoving(list.getId(), b.getId()));
 		assertTrue(service.removeEntry(list.getId(), b.getId()));
-		assertTrue(list.isCompleted());
+		assertTrue(service.find(list.getId()).isEmpty());
 		assertEquals(1, completed.size());
 		assertEquals(1, completed.get(0).items().size());
 	}
@@ -231,18 +232,27 @@ class ListServiceTest {
 	}
 
 	@Test
-	void completedListIsLocked() {
+	void completedListIsGoneAndCannotBeChanged() {
 		PriorityList list = service.createList("Goal");
 		ListEntry a = addLinked(service, list.getId(), "A", 1);
 		service.setEntryCompleted(list.getId(), a.getId(), true);
 		String id = list.getId();
+		assertTrue(service.find(id).isEmpty());
 		assertThrows(ListException.class, () -> service.addEntry(id, "B", 1));
-		assertThrows(ListException.class, () -> service.removeEntry(id, a.getId()));
-		assertThrows(ListException.class, () -> service.editEntry(id, a.getId(), "Z", 2));
-		assertThrows(ListException.class, () -> service.setEntryCompleted(id, a.getId(), false));
 		assertThrows(ListException.class, () -> service.renameList(id, "New"));
-		service.deleteList(id);
-		assertTrue(service.lists().isEmpty());
+		assertEquals(1, completed.size());
+	}
+
+	@Test
+	void completedListsLeftByAnEarlierVersionAreRemovedOnLoad() {
+		ListsData old = new com.google.gson.Gson().fromJson("{\"schemaVersion\":1,\"lists\":["
+				+ "{\"id\":\"a\",\"name\":\"Done\",\"status\":\"COMPLETED\",\"completedOn\":\"2026-12-01\"},"
+				+ "{\"id\":\"b\",\"name\":\"Open\"}]}", ListsData.class);
+		JsonFileStore<ListsData> store = new JsonFileStore<>(dir.resolve("old.json"), ListsData.class, ListsData::new);
+		ListService loaded = new ListService(old, newSaver(store), prices, snapshot -> { }, clock);
+		assertEquals(1, loaded.lists().size());
+		assertTrue(loaded.find("a").isEmpty());
+		assertTrue(loaded.find("b").isPresent());
 	}
 
 	@Test

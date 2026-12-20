@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — SkyLedger
 
-Status: **Phase 0 approved; Phase 1 (foundation) delivered, awaiting your build and test.** Nothing in this project has been built by Gradle or launched in Minecraft yet.
+Status: **Phases 0 to 5 approved; Phase 6 (goal history) approved 2026-12-20 with revision 1 (completed goals leave Lists/Sidequests; Clear history button), delivered awaiting your build.** The current state and what was verified are in PROJECT_STATE.md.
 
 Evidence labels used below:
 - **Verified (docs)**: confirmed from official or primary documentation found in search. Not a build.
@@ -102,7 +102,7 @@ Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and pas
 
 **CompletionListener** (lives in `common`, together with `GoalSnapshot`): `void onGoalCompleted(GoalSnapshot)`. `HistoryService` implements it. `ListService` and `SidequestService` only know the interface, so they never depend on the `history` package.
 
-**ListService** (Phase 2, final): `createList`, `renameList`, `deleteList`, `addEntry`, `editEntry` (name and quantity), `removeEntry`, `setEntryCompleted`, `wouldCompleteByChecking` and `wouldCompleteByRemoving` (let the UI confirm first), `validateListName`, `parseQuantity`, `summarize(list)` and `summarizeAll()` returning a `CostSummary`. Mutations throw `ListException` with a message meant for the player. Completed lists are locked (only delete works). Lists are read-only if `lists.json` has a newer schema version.
+**ListService** (Phase 2, final): `createList`, `renameList`, `deleteList`, `addEntry`, `editEntry` (name and quantity), `removeEntry`, `setEntryCompleted`, `wouldCompleteByChecking` and `wouldCompleteByRemoving` (let the UI confirm first), `validateListName`, `parseQuantity`, `summarize(list)` and `summarizeAll()` returning a `CostSummary`. Mutations throw `ListException` with a message meant for the player. A list that completes is removed from the lists (it lives only in the history). Lists are read-only if `lists.json` has a newer schema version.
 
 **Linking (Phase 3, revised 2026-12-18):** the player picks the item while typing its name in the Add/Edit form (suggestions with icons under the box; click, Up/Down, or Enter for the first match). The picked item's id is stored with the entry and the typed text is replaced by the official name. Nothing matching means a custom, unlinked entry. An entry that is not linked has no price (reason NOT_LINKED, shown as "custom item") and is counted separately, never as 0 coins. Changing only the quantity keeps the link; changing the name removes it unless another item is picked.
 
@@ -110,7 +110,7 @@ Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and pas
 
 **Limits:** list name 40 characters, item name 60, quantity 1 to 1,000,000; list names are unique ignoring case and extra spaces.
 
-**Completion flow:** `ListService` builds a `GoalSnapshot` (with the prices at that moment), calls `CompletionListener`, and only then marks the list completed. If the listener throws, the list stays active and the change is undone. Phase 2 passes a listener that only logs; Phase 6 replaces it with the history.
+**Completion flow:** `ListService` builds a `GoalSnapshot` (with the prices at that moment), calls `CompletionListener`, and only then removes the list (revision 1; before, it was marked completed and locked). If the listener throws, the list stays active and the change is undone. Phase 2 passed a listener that only logged; since Phase 6 `SkyLedgerApp` passes one that records into `HistoryService` first and then logs.
 
 **SidequestService**: create, rename, delete, add/remove entries, complete, `promote(sidequestId)` (via `ListService`).
 
@@ -187,7 +187,7 @@ The item search should work like the Skyblocker / SkyHanni auction and Bazaar se
 - Completed goals are preserved in history. Deleting a completed list (after confirmation) does not touch its history record.
 - Proposed (needs your confirmation): a completed list is **locked** (read-only) so history cannot drift from what the user sees. The UI asks for confirmation before an action that would complete a goal, so a stray click on the last checkbox cannot complete it.
 
-### 8.3 GoalRecord (history entry, append-only)
+### 8.3 GoalRecord (history entry; never edited)
 
 | Field | Notes |
 |---|---|
@@ -200,6 +200,9 @@ The item search should work like the Skyblocker / SkyHanni auction and Bazaar se
 | status | `COMPLETED` |
 
 Prices are snapshots taken when the goal completes. They are never recomputed from current market prices.
+
+### 8.3.1 As built in Phase 6
+`HistoryService` implements `CompletionListener`. Records are stored in `history.json` (schema 1) with ISO dates. Recording is idempotent per goal id; a history file from a newer schema is read-only and recording throws, which keeps the goal active. `SkyLedgerApp` calls the history first and logs afterwards. Startup reconciliation (below) was not needed: idempotence per goal id covers a crash between the two writes. Goals completed before Phase 6 are not backfilled, because their prices were never stored. Records are not editable. Revision 1 added `HistoryService.clear()`, called only by the Clear history button after confirmation (an explicit exception to the append-only idea, requested by the user), refused when read-only. Completed goals are removed from `ListService` / `SidequestService` after the listener succeeds; legacy completed entries are removed on load and not added to history.
 
 ### 8.4 Safe completion
 
@@ -267,8 +270,8 @@ No two agents edit the same file. Interfaces are written by Agent 1 first.
 | 2 | Priority lists with placeholder prices, auto-completion rule, persistence. Items typed as free text (confirmed 2026-12-17); real item linking in Phase 3 |
 | 3 | Item catalog and picker, Bazaar and lowest BIN (own auction scan), cache, refresh gate, real cost totals, switchable Bazaar price. **Approved 2026-12-19** |
 | 4 | Sidequests and promotion (new list or merge; keeps original date; promoted sidequest disappears). **Approved 2026-12-19** |
-| 5 | Recipe breakdown (crafting and forge, full expansion to raw materials, cheapest recipe by price). **Delivered, awaiting your test** |
-| 6 | Goal history |
+| 5 | Recipe breakdown (crafting and forge, NPC offers, cheapest recipe by price). **Approved 2026-12-20** |
+| 6 | Goal history (append-only record of completed goals with price snapshots). **Delivered, awaiting your test** |
 | 7 | Dashboard |
 | 8 | Final QA |
 

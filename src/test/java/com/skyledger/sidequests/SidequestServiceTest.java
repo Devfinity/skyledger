@@ -140,8 +140,9 @@ class SidequestServiceTest {
 		clock.setDate("2026-12-14");
 		service.complete(quest.getId());
 
-		assertTrue(quest.isCompleted());
-		assertEquals(LocalDate.parse("2026-12-14"), quest.getCompletedOn());
+		// A completed sidequest leaves the list of sidequests; only the history keeps it.
+		assertTrue(service.find(quest.getId()).isEmpty());
+		assertTrue(service.sidequests().isEmpty());
 		assertEquals(1, completed.size());
 		GoalSnapshot snapshot = completed.get(0);
 		assertEquals(GoalType.SIDEQUEST, snapshot.type());
@@ -267,7 +268,7 @@ class SidequestServiceTest {
 		PriorityList done = lists.createList("Done");
 		ListEntry only = lists.addEntry(done.getId(), "Diamond", 1);
 		lists.setEntryCompleted(done.getId(), only.getId(), true);
-		assertTrue(done.isCompleted());
+		assertTrue(lists.find(done.getId()).isEmpty());
 		List<PriorityList> targets = service.mergeTargets();
 		assertEquals(1, targets.size());
 		assertEquals(open.getId(), targets.get(0).getId());
@@ -297,16 +298,16 @@ class SidequestServiceTest {
 	}
 
 	@Test
-	void promotedSidequestsLeftByAnEarlierRevisionAreRemovedOnLoad() {
+	void promotedAndCompletedSidequestsLeftByAnEarlierVersionAreRemovedOnLoad() {
 		SidequestsData old = new Gson().fromJson("{\"schemaVersion\":1,\"sidequests\":["
 				+ "{\"id\":\"a\",\"name\":\"Old promoted\",\"status\":\"PROMOTED\",\"promotedToListName\":\"X\"},"
 				+ "{\"id\":\"b\",\"name\":\"Open one\",\"status\":\"ACTIVE\"},"
 				+ "{\"id\":\"c\",\"name\":\"Done one\",\"status\":\"COMPLETED\"}]}", SidequestsData.class);
 		SidequestService loaded = buildQuests(old);
-		assertEquals(2, loaded.sidequests().size());
+		assertEquals(1, loaded.sidequests().size());
 		assertTrue(loaded.find("a").isEmpty());
 		assertTrue(loaded.find("b").orElseThrow().isActive());
-		assertTrue(loaded.find("c").orElseThrow().isCompleted());
+		assertTrue(loaded.find("c").isEmpty());
 	}
 
 	@Test

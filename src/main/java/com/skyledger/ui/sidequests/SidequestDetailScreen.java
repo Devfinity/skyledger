@@ -269,6 +269,10 @@ public final class SidequestDetailScreen extends Screen {
 		} catch (SidequestException e) {
 			return refreshed(page, new Notice(e.getMessage(), UiText.RED));
 		}
+		if (sidequests.find(questId).isEmpty()) {
+			// The sidequest was completed: it now lives only in Goal History, so go back to the sidequests.
+			return parent;
+		}
 		return refreshed(page, successText == null ? null : new Notice(successText, UiText.GREEN));
 	}
 

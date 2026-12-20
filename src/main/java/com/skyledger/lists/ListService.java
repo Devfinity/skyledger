@@ -63,6 +63,10 @@ public final class ListService {
 		this.clock = clock;
 		this.readOnly = data.getSchemaVersion() > ListsData.CURRENT_SCHEMA_VERSION;
 		data.repair();
+		// Completed lists are removed at once now (Phase 6). Remove ones an earlier version left in the file.
+		if (!readOnly && data.mutableLists().removeIf(PriorityList::isCompleted)) {
+			persist();
+		}
 	}
 
 	// ---- reading ----
@@ -507,7 +511,8 @@ public final class ListService {
 		} catch (RuntimeException e) {
 			throw new ListException("Could not record the completed goal: " + e.getMessage());
 		}
-		list.markCompleted(completedOn);
+		// The goal now lives in the history only. The list is removed from here (its snapshot is already saved).
+		data.mutableLists().remove(list);
 		persist();
 		return true;
 	}

@@ -1,5 +1,20 @@
 # CHANGELOG.md — SkyLedger
 
+## Phase 6 revision 1 (your Phase 6 feedback)
+- **A completed priority list now disappears from Lists** and exists only in Goal History, like a promoted sidequest. You said "same as the sidequest", so a completed **sidequest** also disappears (before, it stayed with `[done]`). The history record is saved first; if recording fails, the goal stays active and nothing is lost. After completing, the screen returns to the lists/sidequests screen.
+- Completed lists/sidequests that older versions left in `lists.json` / `sidequests.json` are removed when loaded. They are **not** added to history (as you said, no backfill).
+- **Clear history** button on the Goal History screen, with a confirmation ("cannot be undone"). It is the only way a record is removed. Disabled when the history is empty or read-only.
+- Not done on purpose: icons (waiting for your UI/UX overhaul with textures).
+- Tests: 168 in my sandbox (was 164): completion now removes the goal, legacy completed entries removed on load, clear, clear then re-record, clear refused when read-only.
+
+## Phase 6 — Goal history (approved 2026-12-20 after revision 1)
+- **Goal History** (main menu) is now a real screen: completed lists and sidequests, newest first, one button each (`name | list/sidequest | days | coins`, a `+` after the coins means some items had no price). Above: number of goals, total coins, average, fastest and slowest days. Click a goal for its detail screen: created and completed date, days taken, cost at completion, and every line with quantity, unit price, line total, price method, and an "old price" or "no price" mark.
+- Completion now writes to the history first (`HistoryService` is the `CompletionListener`). If the history cannot be written (a file from a newer version), the goal stays active and the error shows. Recording the same goal twice keeps the first record. Prices are the snapshot from the moment of completion, never recalculated.
+- Deleting a list or sidequest, or promoting a sidequest, records nothing and does not touch history.
+- New data file `history.json` (schema 1, ISO dates, damaged records skipped on load).
+- 164 tests (156 + 8 new for the history).
+- Not done: icons in the history screens; goals completed before this phase are not in the history.
+
 ## Phase 5, revision 1 — your first look at the recipe screen (delivered, awaiting your test)
 - **No standalone Recipes menu entry any more.** Recipes live inside lists and sidequests.
 - **The Info button is replaced by a crafting table button** on every linked item (lists and sidequests). It opens the recipe screen for that item and quantity. The old Info screen (price details) is no longer reachable; the code stays in the project.

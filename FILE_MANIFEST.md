@@ -6,11 +6,11 @@ Paths are relative to the repository root.
 
 | File | Purpose | Introduced | Last changed |
 |---|---|---|---|
-| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 5 |
-| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 5 |
-| `FILE_MANIFEST.md` | This file | Phase 0 | Phase 3 |
-| `CHANGELOG.md` | Per-phase changes | Phase 0 | Phase 3 |
-| `TESTING.md` | Build commands, checklists, test plans | Phase 0 | Phase 3 |
+| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 6 |
+| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 6 |
+| `FILE_MANIFEST.md` | This file | Phase 0 | Phase 6 |
+| `CHANGELOG.md` | Per-phase changes | Phase 0 | Phase 6 |
+| `TESTING.md` | Build commands, checklists, test plans | Phase 0 | Phase 6 |
 
 ## Build and metadata (Phase 1)
 
@@ -96,6 +96,21 @@ Paths are relative to the repository root.
 `<minecraft folder>/config/skyledger/config.json`, `lists.json`, `sidequests.json` (Phase 4), `prices.json` and `items.json`, and their `.bak` and `.corrupt-*` siblings.
 
 
+
+## Phase 6 revision 1
+
+MODIFIED: `lists/ListService.java`, `sidequests/SidequestService.java` (completed goal removed), `history/HistoryService.java` (`clear()`), `ui/history/HistoryScreen.java` (Clear history button), `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestDetailScreen.java` (return to parent), `lang/en_us.json`, tests `ListServiceTest`, `ListBulkAddTest`, `SidequestServiceTest`, `HistoryServiceTest`. No files deleted or added.
+
+## Phase 6
+| File | Status | Purpose |
+|---|---|---|
+| `src/main/java/com/skyledger/history/GoalRecord.java`, `HistoryData.java`, `HistoryStats.java`, `HistoryService.java` | NEW | Append-only goal history, `CompletionListener` implementation |
+| `src/main/java/com/skyledger/ui/history/HistoryScreen.java`, `HistoryDetailScreen.java` | NEW | History list and detail screens |
+| `src/main/java/com/skyledger/core/SkyLedgerApp.java` | REPLACE | Creates `history.json` store, the history service, and passes it as the completion listener; History menu entry on |
+| `src/main/resources/assets/skyledger/lang/en_us.json` | REPLACE | History texts |
+| `src/test/java/com/skyledger/history/HistoryServiceTest.java` | NEW | 8 tests |
+
+Nothing needs deleting. New runtime file: `config/skyledger/history.json`.
 
 ## Phase 5 (this zip also carries the Phase 4 revision 2 files)
 | File | Status | Purpose |

@@ -263,8 +263,9 @@ public final class ListDetailScreen extends Screen {
 			return refreshed(page, new Notice(e.getMessage(), UiText.RED));
 		}
 		Optional<PriorityList> list = lists.find(listId);
-		if (list.isPresent() && list.get().isCompleted()) {
-			return refreshed(page, new Notice(Component.translatable("skyledger.lists.just_completed").getString(), UiText.GREEN));
+		if (list.isEmpty()) {
+			// The list was completed: it now lives only in Goal History, so go back to the lists.
+			return parent;
 		}
 		return refreshed(page, successText == null ? null : new Notice(successText, UiText.GREEN));
 	}

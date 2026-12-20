@@ -65,8 +65,9 @@ public final class SidequestService {
 		this.clock = clock;
 		this.readOnly = data.getSchemaVersion() > SidequestsData.CURRENT_SCHEMA_VERSION;
 		data.repair();
-		// Promoted sidequests are removed at once now. Remove ones an earlier revision left in the file.
-		if (!readOnly && data.mutableSidequests().removeIf(quest -> quest.getStatus() == SidequestStatus.PROMOTED)) {
+		// Promoted and completed sidequests are removed at once now. Remove ones an earlier version left in the file.
+		if (!readOnly && data.mutableSidequests().removeIf(quest -> quest.getStatus() == SidequestStatus.PROMOTED
+				|| quest.getStatus() == SidequestStatus.COMPLETED)) {
 			persist();
 		}
 	}
@@ -230,7 +231,8 @@ public final class SidequestService {
 		} catch (RuntimeException e) {
 			throw new SidequestException("Could not record the completed goal: " + e.getMessage());
 		}
-		quest.markCompleted(completedOn);
+		// The goal now lives in the history only. The sidequest is removed from here.
+		data.mutableSidequests().remove(quest);
 		persist();
 	}
 

@@ -21,6 +21,49 @@ A feature is never called complete on level 1 alone.
 
 ---
 
+# Phase 6 — Goal history
+
+## A. Add the files
+1. At the repo root: `unzip -o skyledger-phase6.zip`. Nothing needs deleting.
+2. `./gradlew build`. Expected: `BUILD SUCCESSFUL` and **164 tests**. If it fails, send me the red error text.
+3. `./gradlew runClient`, open a world, press K.
+
+## B. Test in the game
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Main menu, Goal History (before completing anything new) | The screen opens and says there are no completed goals yet |
+| 2 | Make a new list with 2-3 items (include one custom, unpriced item and one real item), wait for prices, tick every item | The confirmation appears; after confirming, the list is completed |
+| 3 | Open Goal History | One row: the list name, "list", "0 days", coins with a `+` (because of the unpriced item). Summary line at the top |
+| 4 | Click the row | Detail screen: dates (today), days 0, cost, a yellow note about the unpriced item, each line with unit price and method; the custom item says "no price" |
+| 5 | Open Lists, change prices (switch the Bazaar mode) and come back to the detail | The recorded prices did **not** change |
+| 6 | Make a sidequest with items and complete it | A second row marked "sidequest" |
+| 7 | Delete the completed list from Lists | It disappears from Lists, but stays in Goal History |
+| 8 | Make and delete an unfinished list; promote a sidequest | Nothing new in history |
+| 9 | Close and restart the game | History is still there |
+| 10 | Change the system date to a later day (optional) | A goal created yesterday and completed today shows 1 day |
+
+## C. Decisions I made that you can overrule
+- Since revision 1 there is a Clear history button (section F).
+- Goals completed before this phase are not added (we have no saved prices for them).
+- One record per goal id; completing again after a crash does not add a second record.
+
+## D. What I could not verify
+Everything in the game. The screens only use calls already used by screens you ran. Gradle and real JUnit were not run.
+
+## F. Phase 6 revision 1: check these in game
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Complete a priority list (tick the last item, confirm) | You return to Lists; the list is gone; it is in Goal History |
+| 2 | Complete a sidequest | You return to Sidequests; it is gone; it is in Goal History |
+| 3 | Goal History > **Clear history** > Cancel | Nothing changes |
+| 4 | Clear history > confirm | History is empty, shows "No completed goals yet" |
+| 5 | Restart the game | History stays empty; old `[done]` lists/sidequests no longer show |
+
+## E. Unit tests (Phase 6): `HistoryServiceTest` (11 since rev 1)
+Snapshot content, duplicate goal, order newest first, restart, totals, newer-version read-only refusal, damaged records skipped, sidequest type.
+
+---
+
 # Phase 5 — Recipes
 
 ## A. Add the files
