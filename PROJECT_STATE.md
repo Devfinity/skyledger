@@ -1,7 +1,7 @@
 # PROJECT_STATE.md — SkyLedger
 
 ## Current phase
-**Phase 3 — Pricing Integration (revision 2 after your test): delivered, awaiting your build and test.** Phase 2 was approved by you on 2026-12-18. Phase 4 has not started and will not start until you approve Phase 3.
+**Phase 5 — Recipes: delivered, awaiting your build, your test and your approval.** Phase 4 was approved by you on 2026-12-19 (you asked that promoted sidequests disappear; that change is included in this zip). Phase 3 was approved on 2026-12-19. Phase 6 will not start until you approve Phase 5.
 
 ## Project identity (final)
 SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Java 25, Fabric (client-side).
@@ -17,6 +17,9 @@ SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Jav
 
 - Phase 1 approved by you on 2026-12-17 (built, launched and tested by you).
 - Phase 2 approved by you on 2026-12-18 (built and tested by you).
+- Phase 3 approved by you on 2026-12-19. You built it (`./gradlew build` and `test` successful) and tested it in the game; revision 4 fixed the typo search (Key/Trap/... outranking Penguin) and lists real pets before cosmetics. Icons (still plain Minecraft icons) and the recipe list in Info were left for later by your choice.
+- Phase 5 delivered: Recipes menu entry; look up an item and a quantity; breakdown with raw materials or crafting steps, craft cost versus buy cost, forge recipes labelled, cheapest recipe by price, "no price" counted separately; recipe data downloaded at runtime from NotEnoughUpdates-REPO (MIT) into `recipes.json`.
+- Phase 4 approved by you on 2026-12-19 (revision 2 included). Phase 4 delivered (see FILE_MANIFEST.md and CHANGELOG.md): sidequests with items, prices and icons like lists; complete (explicit action, needs at least one item, price snapshot through `CompletionListener`); promote into a **new list** (keeps the sidequest's creation date) or **merge into an open list** (list keeps its own date; same open item raises the quantity); a promoted sidequest is removed (revision 2, your request) and its items live on in the list; `sidequests.json`.
 - Phase 3 revision 2 (your test feedback): search-as-you-type item box with icons that links the picked item at once (no Link step or "linked" text); pets, enchanted books, runes, potions and attribute shards are priced and searchable; price update status only on the lists overview; Bazaar error text always names the error. Revision 1: Info screen, buy order = highest buy order + 0.1, reversed-data warning, 429 pause, stricter auction scan.
 - Phase 3 delivered (see FILE_MANIFEST.md):
   - Real prices: Bazaar (switchable instant buy / buy order) and lowest Buy-It-Now from our own auction scan; cache in `prices.json`; refresh gate; stale and unavailable states with reasons.
@@ -28,7 +31,34 @@ SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Jav
   - Auto-completion with confirmation, locked completed lists, `lists.json` persistence through a background writer.
   - Fix for the Phase 1 gap: a quarantined (corrupt) `config.json` is now rewritten with defaults.
 
-## Verification level (Phase 3)
+## Verification level (Phase 5)
+| Level | Status |
+|---|---|
+| Code reviewed (by me) | Yes |
+| Plain-Java classes (new `recipes` package) compiled and tested | Yes, in my sandbox (JDK 21, Gson, a stand-in for JUnit): 156 of 156 test cases pass (122 earlier + 34 new). The parser and cost tests use 10 **real** NEU item files (`src/test/resources/neu`). Not Java 25, not Gradle, not real JUnit. |
+| Screens (`ui.recipes`) and `SkyLedgerApp` | Type-checked against my own stubs of the Minecraft classes only; they use only calls already used by screens you ran. |
+| Recipe archive download | **Not verified**: my sandbox could not reach the archive hosts, so the real zip was never downloaded. Single item files were fetched (they are the test fixtures). |
+| Gradle build executed for Phase 5 | **No** |
+| Minecraft launch verified | **No** |
+| Tested by you | **No** |
+
+## Verification level (Phase 4, approved 2026-12-19)
+Built and tested by you (revision 1). Revision 2 (promoted sidequests disappear) is part of the Phase 5 zip and has not been built or tested by you yet; it was unit tested in my sandbox.
+
+## Verification level (Phase 4, as delivered)
+| Level | Status |
+|---|---|
+| Code reviewed (by me) | Yes |
+| Plain-Java classes (including `sidequests` and the two new `ListService` methods) compiled and tested | Yes, in my sandbox (JDK 21, Gson, a stand-in for JUnit): 122 of 122 test cases pass (101 earlier + 6 list merge/create + 15 sidequest tests), mocked data only. Not Java 25, not Gradle, not real JUnit. |
+| Screens (`ui.sidequests`, changed `PriceText`) and `SkyLedgerApp` | Type-checked against my own stubs of the Minecraft classes only. They use only calls that already exist in the screens you built and ran in Phase 2 and 3. |
+| Gradle build executed for Phase 4 | **No** |
+| Minecraft launch verified | **No** |
+| Tested by you | **No** |
+
+## Verification level (Phase 3, approved 2026-12-19)
+Built by you with Gradle (`build` and `test` successful on revision 4) and tested in the game (offline error, Info screen, typo search, pets). Still **not** verified against the live Hypixel API by anyone: Bazaar field meaning, `bin` field, NBT names.
+
+## Verification level (Phase 3, as delivered)
 | Level | Status |
 |---|---|
 | Code reviewed (by me) | Yes |
@@ -61,7 +91,8 @@ SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Jav
 | Tested by you | **No** |
 
 ## Pending
-- Your build and in-game test of Phase 3, and your approval before Phase 4.
+- Your build and in-game test of Phase 5 (TESTING.md), and your approval before Phase 6. Also re-check that a promoted sidequest disappears (Phase 4 revision 2).
+- Check the Bazaar instant buy / instant sell mapping against the in-game Bazaar (Phase 3 test step still open).
 - Decide the mod's license before any public release (`fabric.mod.json` says All-Rights-Reserved for now).
 
 ## Known limitations / risks
@@ -76,6 +107,17 @@ SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Jav
 - Toolchain pins are provisional (ARCHITECTURE.md section 2). Loom 1.18.4 and Fabric API 0.161.2+26.2 might not resolve; fallbacks are documented.
 - Unknown JSON fields are dropped when a config is re-saved (Phase 1 store limitation, ARCHITECTURE.md section 5).
 - Hypixel API response shapes and whether Hypixel accepts a 26.2 client are still unverified.
+
+- Phase 4: promoting writes `lists.json` and `sidequests.json` separately on background threads. If the game crashed in the instant between the two writes, the sidequest could still be there after its items already moved. (Promoting again would then duplicate them.) The window is tiny; a combined write is not worth the complexity now.
+- Phase 4: when merging, an item already on the list **and still open** gets its quantity raised; an item that is already ticked off gets a new separate line. The merged list keeps its **own** creation date (you asked to keep the original date for a new list; a merge cannot change an existing list's date).
+- Phase 4: price refresh from the Sidequests screens covers sidequest items only, and the Lists screens cover list items only.
+
+- Phase 5: the recipe archive URL and the vanilla-variant price ids (`INK_SACK-4` to `INK_SACK:4`) are unverified. If a material shows "no price" that should have one, tell me which. Only crafting and forge recipes are used (no NPC shop, trades or drops). Recipe data may be a few days old. The Info screen has no Recipe button yet (you chose to leave it).
+- Phase 5 (found by you; fixed in revision 1, unverified in game): Enchanted Charcoal showed 160 x `COAL-1` at 937,500 each. That cannot be right (the item itself costs 5,000). I map `COAL-1` to the price id `COAL:1`, and the price cache returned a number for it; I do not know where that number comes from (not verified). Check `run/config/skyledger/prices.json` for `"COAL:1"`. Recipe data also lists NPC shop sources, which I do not use yet.
+- Search: Hypixel's item list contains items nobody can get (e.g. Enchanted Griffin Feather). They are ranked last and labelled "(no price)", not removed. While prices have not loaded yet, all items count as unpriced and the order is unchanged.
+- Phase 5: NPC offers use the shape seen in the real `AN_NPC.json` file (one file only; other NPC files may differ, and non-coin costs are skipped). NPC prices are shown for the opened item only, not used for its materials.
+- Licence: `THIRD_PARTY_NOTICES.md` (new, repository root) documents the NEU-REPO use. The mod's own licence is still undecided.
+- Phase 5: the "buy it directly" figure uses the same Bazaar mode and auction rules as lists.
 
 ## Known bugs
 None reported. None can be reported before your first build.

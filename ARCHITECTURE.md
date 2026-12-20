@@ -65,7 +65,7 @@ Note on `catalog`: your module list had no home for item display names, and both
 Rules:
 - Only `core` and `ui.*` import Minecraft classes. Every other package is plain Java and can be tested with JUnit alone.
 - Allowed dependencies (arrows read "may use"):
-  `storage -> common`; `api -> common`; `catalog -> api, storage, common`; `pricing -> api, storage, common`; `lists -> storage, pricing, common`; `sidequests -> storage, pricing, lists, common`; `history -> storage, common`; `recipes -> pricing, catalog, common`; `ui.* -> the services they display`; `core -> everything`.
+  `storage -> common`; `api -> common`; `catalog -> api, storage, common`; `pricing -> api, storage, common`; `lists -> storage, pricing, common`; `sidequests -> storage, pricing, lists, common`; `history -> storage, common`; `recipes -> pricing, catalog, storage, api (Errors only), common`; `ui.* -> the services they display`; `core -> everything`.
 - Nothing depends on `core`. No cycles. `core` contains no feature logic.
 
 ## 5. Wiring: explicit constructor injection (no global registry)
@@ -182,6 +182,7 @@ The item search should work like the Skyblocker / SkyHanni auction and Bazaar se
 
 - A priority list becomes `COMPLETED` automatically when **every entry is completed and it has at least one entry**. This is checked after every change that can make that true (ticking an entry, removing an entry). A partially completed list stays `ACTIVE`.
 - A sidequest is completed by an explicit user action, and requires at least one entry.
+- **Promotion (decided 2026-12-19, implemented in Phase 4):** a sidequest can be promoted in two ways. *New list:* `ListService.createListFrom(name, sidequest.createdOn, entries)`, so the new list starts on the sidequest's creation date. *Merge:* `ListService.mergeEntries(listId, entries)` into an open list; an item already on the list and not yet ticked gets its quantity raised, anything else is added; the list keeps its own date; a completed list is not a target. After either, the sidequest is **removed** (changed on 2026-12-19 after your Phase 4 test; first it was kept and marked promoted): its items live on in the list. Promoting records no completed goal. Entries are checked first, so a refused promotion changes nothing.
 - **Deleting a list or sidequest records nothing.** Deleting an unfinished list never creates a completed goal.
 - Completed goals are preserved in history. Deleting a completed list (after confirmation) does not touch its history record.
 - Proposed (needs your confirmation): a completed list is **locked** (read-only) so history cannot drift from what the user sees. The UI asks for confirmation before an action that would complete a goal, so a stray click on the last checkbox cannot complete it.
@@ -232,6 +233,12 @@ Design rules for Phase 5:
 - Crafting cost and direct purchase cost are separate fields. Totals aggregate leaf ingredients by id across the whole tree; an intermediate item is never counted together with its own ingredients (no double counting). Recursion has a cycle guard.
 - Prices come only through `PriceService`, so FRESH, STALE and UNAVAILABLE carry through into breakdowns.
 
+### 9.1 Phase 5 as built (your decisions of 2026-12-19)
+- **Data is downloaded at runtime**, not bundled: `NeuRecipeSource` fetches the repository archive (`https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/archive/refs/heads/master.zip`) on a background thread, keeps only `items/*.json` files that have a crafting or forge recipe, and stores the compact result in `recipes.json`. It is refreshed when older than 7 days; after a failed download the old data stays and the next try is 15 minutes later. The archive URL itself is **unverified from the game**: my sandbox cannot reach the archive hosts.
+- **Forge recipes are included and labelled** (`Forge, takes 8h`). **Several recipes: the cheapest by current prices is used**; a recipe with all prices known beats a cheaper-looking one with missing prices; with no prices at all the first recipe is used.
+- Ingredients `ID:count` are split at the last colon. Vanilla-variant ids (`COAL-1`, `INK_SACK-4`, `RAW_FISH-1`) are looked up as `COAL:1`, `INK_SACK:4`, `RAW_FISH:1` (**unverified** against the live Bazaar). Output count is honoured. Raw materials are aggregated by id over the whole tree; intermediates are never counted with their own ingredients. Limits: depth 12, 1500 nodes (the screen says when a tree was cut). An unpriced raw material is counted and shown as "no price", never as 0.
+- `RecipeService` depends on `RecipeSource` (interface), `PriceService` and `ItemCatalog`; only `ui.recipes` imports Minecraft classes.
+
 ## 10. Threading
 
 All HTTP runs on two daemon threads (prices, item list) created in `SkyLedgerApp`; file writes run on `AsyncSaver` threads. Prices are read from memory snapshots, so the screens never wait. Results reach the client thread through Minecraft's main-thread executor (the exact call is confirmed in Phase 1). Screens read cached state only and never block.
@@ -258,9 +265,9 @@ No two agents edit the same file. Interfaces are written by Agent 1 first.
 |---|---|
 | 1 | Gradle project, `fabric.mod.json`, client entrypoint, `SkyLedgerApp` wiring, keybind and command, empty main menu, config, `JsonFileStore` |
 | 2 | Priority lists with placeholder prices, auto-completion rule, persistence. Items typed as free text (confirmed 2026-12-17); real item linking in Phase 3 |
-| 3 | Item catalog and picker, Bazaar and lowest BIN (own auction scan), cache, refresh gate, real cost totals, switchable Bazaar price. **Delivered, awaiting your test** |
-| 4 | Sidequests and promotion |
-| 5 | Recipe breakdown |
+| 3 | Item catalog and picker, Bazaar and lowest BIN (own auction scan), cache, refresh gate, real cost totals, switchable Bazaar price. **Approved 2026-12-19** |
+| 4 | Sidequests and promotion (new list or merge; keeps original date; promoted sidequest disappears). **Approved 2026-12-19** |
+| 5 | Recipe breakdown (crafting and forge, full expansion to raw materials, cheapest recipe by price). **Delivered, awaiting your test** |
 | 6 | Goal history |
 | 7 | Dashboard |
 | 8 | Final QA |

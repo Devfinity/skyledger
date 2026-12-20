@@ -69,6 +69,8 @@ public final class CatalogService implements ItemCatalog {
 	private final Clock clock;
 	private final AtomicReference<View> view = new AtomicReference<>(View.of(List.of(), List.of()));
 	private final AtomicReference<String> error = new AtomicReference<>();
+	/** Says whether an item has a price. Set once after the price service exists (the two depend on each other). */
+	private volatile java.util.function.Predicate<String> pricedCheck = id -> true;
 	private final AtomicBoolean running = new AtomicBoolean();
 	private volatile long fetchedAtMillis;
 	private volatile long lastAttemptMillis;
@@ -87,6 +89,16 @@ public final class CatalogService implements ItemCatalog {
 	@Override
 	public boolean isLoaded() {
 		return !view.get().official().isEmpty();
+	}
+
+	/** Sets the price check. Called once at start-up by the wiring code. */
+	public void setPricedCheck(java.util.function.Predicate<String> check) {
+		this.pricedCheck = check == null ? id -> true : check;
+	}
+
+	@Override
+	public boolean isPriced(String itemId) {
+		return pricedCheck.test(itemId);
 	}
 
 	@Override
@@ -109,8 +121,10 @@ public final class CatalogService implements ItemCatalog {
 			// Nothing matches exactly: tolerate a typo (for example "pungein" for "penguin").
 			hits = collect(current, normalized, tokens, idQuery, true);
 		}
+		java.util.function.Predicate<String> priced = pricedCheck;
 		hits.sort(Comparator.<Scored>comparingInt(Scored::score)
 				.thenComparingInt(s -> isRealPet(s.item().id()) ? 0 : 1)
+				.thenComparingInt(s -> priced.test(s.item().id()) ? 0 : 1)
 				.thenComparingInt(s -> s.item().name().length())
 				.thenComparing(s -> s.item().name())
 				.thenComparing(s -> s.item().id()));

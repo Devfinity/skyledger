@@ -21,6 +21,14 @@ public interface ItemCatalog {
 	 */
 	void addDiscovered(List<ItemInfo> items);
 
+	/**
+	 * True unless a price check says the item has no price anywhere. Items that no one sells (for example items
+	 * Hypixel lists but that cannot be obtained) are unpriced; they stay searchable but rank below priced items.
+	 */
+	default boolean isPriced(String itemId) {
+		return true;
+	}
+
 	/** Starts a background download if the list is missing or old. Returns immediately. */
 	void requestLoadIfNeeded();
 

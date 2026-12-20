@@ -1,5 +1,41 @@
 # CHANGELOG.md — SkyLedger
 
+## Phase 5, revision 1 — your first look at the recipe screen (delivered, awaiting your test)
+- **No standalone Recipes menu entry any more.** Recipes live inside lists and sidequests.
+- **The Info button is replaced by a crafting table button** on every linked item (lists and sidequests). It opens the recipe screen for that item and quantity. The old Info screen (price details) is no longer reachable; the code stays in the project.
+- **Craft or buy:** a new line says "Cheaper to CRAFT: saves N coins" or "Cheaper to BUY: saves N coins", or that it cannot tell when a material has no price.
+- **Material rows show the unit price** (`160x Coal-1 @ 937,500 = 150,000,000`) so a wrong price is visible, and a red-ish note appears when crafting costs over 20 times the buy price.
+- **Fix for the 937,500 charcoal price:** it was the lowest Buy-It-Now of an odd auction whose id is `COAL:1` (your prices.json showed it with only `coins` and `at`). Vanilla-variant materials (`COAL-1`, `INK_SACK-4`, `RAW_FISH-1`) now accept **Bazaar prices only**; otherwise they show "no price". Your Bazaar list has `INK_SACK:4` and `RAW_FISH:1`, but nothing for charcoal, so Enchanted Charcoal will show a material without a price. (151 tests at that point; 155 now.)
+- **The crafting table only shows for items that have a crafting or forge recipe** (and only once the recipe data is loaded; on the very first start it appears a few seconds after the download finishes). Items without a recipe get no button.
+- **NPC offers:** the recipe data has NPC shop lines on the NPC's own item file (e.g. `AN_NPC`: cost `SKYBLOCK_COIN:20`, result `SAND-1`). We keep the lines whose cost is coins only, and show "Sold by NPC <name>: X coins each (Nx = total)" with "- cheapest" when it beats crafting and market buying. An item with an NPC offer but no recipe also gets the crafting table button (it opens a screen with the NPC price). NPC prices are for the item you open, not yet for its materials. `recipes.json` is now schema 2 (an older cache is used but re-downloaded at the next opening).
+- **Fake-looking suggestions (Enchanted Griffin Feather):** your `items.json` shows it comes from Hypixel's own item list, and it has no price on the Bazaar or auctions. Items with no price now rank **below** priced items with the same match, and the suggestion shows a grey **(no price)**. They are not hidden (an NPC-only or soulbound item may be real). Pets still come first. 156 tests.
+- **NEU credit and licence:** new `THIRD_PARTY_NOTICES.md` at the repository root says exactly what is taken from NotEnoughUpdates-REPO (crafting, forge and coin NPC shop lines, display names), that nothing is bundled, and carries the MIT text (Copyright (c) 2020 Moulberry). `recipes.json` has a `source` note. The recipe screen shows a credit line at the top.
+- Why: your screenshot showed Enchanted Charcoal at 150,000,000 coins to craft against 5,000 to buy. The price used for the material `COAL-1` looks wrong; see PROJECT_STATE.md known limitations.
+
+## Phase 5 — Recipes (delivered, awaiting your build and test)
+Your decisions of 2026-12-19: recipe data downloaded at runtime, forge recipes included and labelled, cheapest recipe by current prices. This zip also contains Phase 4 revision 2 (promoted sidequests disappear), which you asked to have folded in.
+- **Recipes screen** (main menu): shows whether recipes are loaded (and how many items have one), any download error, **Look up an item** (same search box as lists, plus a quantity), **Reload recipes**, and the NEU-REPO credit.
+- **Recipe screen:** header with the recipe kind (`Crafting (makes N per craft)` or `Forge (takes 8h)`), **Craft yourself** cost against **Buy it directly** cost, notes for materials without a price, old prices, or a cut-short tree; paged rows with icons. Button toggles **raw materials** (everything totalled by item) and **crafting steps** (the tree, with each step's craft count and cost). Refresh asks for fresh prices of every material.
+- Behaviour: output count honoured; intermediates never double counted; loops and very deep recipes stop safely; a missing price is shown as "no price" and never as 0.
+- Code: new package `com.skyledger.recipes` (`NeuRecipeSource`, `NeuRecipeParser`, `RecipeService`, `RecipeData`, `RecipeIds`, `JavaArchiveFetcher` and small records), new screens in `ui.recipes`, `SkyLedgerApp` wires them. New data file `recipes.json`.
+- 155 tests, including real NEU item files as fixtures.
+- Not done: Recipe button in the Info screen (you postponed it).
+
+## Phase 4 — Sidequests and promotion (approved 2026-12-19)
+Your decisions of 2026-12-19: a promoted sidequest keeps its original creation date, and you can choose between merging into an existing list and making a new list.
+- **Sidequests screen** (main menu, "Sidequests"): list of sidequests with state ([done]), open count and cost, Refresh prices, New sidequest. New sidequests open straight away.
+- **Sidequest screen:** items with icon, quantity, price line, Info, Edit, X (same item box with suggestions as lists). Buttons: Add item, Rename, **Complete**, **Promote**, Delete, Back. No check boxes: a sidequest is one small goal.
+- **Complete** (asks first): needs at least one item; records the goal with a price snapshot through `CompletionListener` (type `SIDEQUEST`; for now only written to the game log, history comes in Phase 6); the sidequest is then locked.
+- **Promote:** opens a screen with **Promote to a new priority list** (you type its name, the sidequest's name is filled in; the new list starts on the sidequest's creation date, so days taken counts from then) and a list of your **open lists to merge into** (asks first). Merging raises the quantity of an item that is already on the list and not yet ticked, and adds the rest; the list keeps its own creation date. Either way the sidequest is removed and its items live on in the list (see revision 2 below).
+- Deleting a sidequest records nothing. Empty sidequests cannot be completed or promoted. A newer-version `sidequests.json` is read-only.
+- Code: new package `com.skyledger.sidequests` (`Sidequest`, `SidequestEntry`, `SidequestStatus`, `SidequestsData`, `SidequestService`, `SidequestException`), new `ListService.createListFrom` and `mergeEntries` (with `NewEntry`), new screens in `ui.sidequests`, `PriceText` made public, `SkyLedgerApp` wires the service and menu entry. New data file `sidequests.json`.
+- 121 tests (101 + 6 for the list additions + 14 for sidequests), sandbox method as before.
+
+### Phase 4, revision 2 (your test feedback)
+- **A promoted sidequest now disappears** instead of staying with [promoted]. Its items stay in the priority list (new or merged), the list keeps the dates described above, and after promoting you land back on the Sidequests screen. The name of the removed sidequest can be used again.
+- Promoted sidequests that your first test left in `sidequests.json` are removed the next time the game starts (nothing else in the file changes).
+- Removed the "promoted" fields and texts. 122 tests expected (121 plus one for the clean-up on load).
+
 ## Phase 3, revision 4 — typo search fix (delivered, awaiting your test)
 - **Bug (your test 7):** typing "pungein" showed Key, Trap, Decoy, Hammer... instead of Penguin. Cause: the typo search also compared your word with words inside item ids, and ids like DUNGEON_KEY are as close to "pungein" as "penguin" is. Ties were sorted by shorter name first, so short-named items filled all 7 rows and pushed Penguin out.
 - **Fix:** a typo match on a word of the item's *name* now ranks better than one that only matches an id word (`CatalogService.fuzzyScore`, 3 steps penalty). Exact search is unchanged.

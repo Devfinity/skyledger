@@ -13,11 +13,18 @@ import com.skyledger.pricing.BazaarModeSetting;
 import com.skyledger.pricing.CachedPriceService;
 import com.skyledger.pricing.PriceCacheData;
 import com.skyledger.pricing.PriceService;
+import com.skyledger.recipes.JavaArchiveFetcher;
+import com.skyledger.recipes.NeuRecipeSource;
+import com.skyledger.recipes.RecipeData;
+import com.skyledger.recipes.RecipeService;
+import com.skyledger.sidequests.SidequestService;
+import com.skyledger.sidequests.SidequestsData;
 import com.skyledger.storage.AsyncSaver;
 import com.skyledger.storage.JsonFileStore;
 import com.skyledger.ui.MainMenuScreen;
 import com.skyledger.ui.MenuEntry;
 import com.skyledger.ui.lists.ListsScreen;
+import com.skyledger.ui.sidequests.SidequestsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -35,7 +42,7 @@ import java.util.concurrent.Executors;
  * Wires SkyLedger together. This is the only place where services are constructed; each one
  * receives its dependencies through its constructor (there is no global registry).
  *
- * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog. Later phases add services here, in
+ * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog; Phase 4 adds sidequests; Phase 5 adds recipes (reached from the crafting table button on list and sidequest items). Later phases add services here, in
  * dependency order, and add entries to the menu.
  */
 public final class SkyLedgerApp {
@@ -109,14 +116,29 @@ public final class SkyLedgerApp {
 		PriceService prices = new CachedPriceService(api, priceStore.load(), priceSaver, bazaarMode,
 				priceWorker, clock, CachedPriceService.Timings.defaults(), catalog::addDiscovered);
 
+		// The catalog ranks unpriced items last; it learns what is priced from the price service.
+		catalog.setPricedCheck(id -> prices.lookup(id).hasPrice());
+
 		JsonFileStore<ListsData> listsStore =
 				new JsonFileStore<>(dataDirectory.resolve("lists.json"), ListsData.class, ListsData::new);
 		AsyncSaver<ListsData> listsSaver = new AsyncSaver<>(listsStore, "skyledger-lists-saver");
 
+		JsonFileStore<SidequestsData> sidequestsStore =
+				new JsonFileStore<>(dataDirectory.resolve("sidequests.json"), SidequestsData.class, SidequestsData::new);
+		AsyncSaver<SidequestsData> sidequestsSaver = new AsyncSaver<>(sidequestsStore, "skyledger-sidequests-saver");
+
+		ExecutorService recipeWorker = daemonExecutor("skyledger-recipes");
+		JsonFileStore<RecipeData> recipeStore =
+				new JsonFileStore<>(dataDirectory.resolve("recipes.json"), RecipeData.class, RecipeData::new);
+		AsyncSaver<RecipeData> recipeSaver = new AsyncSaver<>(recipeStore, "skyledger-recipes-saver");
+
 		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
 			priceWorker.shutdownNow();
+			recipeWorker.shutdownNow();
+			recipeSaver.close();
 			catalogWorker.shutdownNow();
 			listsSaver.close();
+			sidequestsSaver.close();
 			priceSaver.close();
 			catalogSaver.close();
 			configSaver.close();
@@ -129,7 +151,14 @@ public final class SkyLedgerApp {
 
 		ListService lists = new ListService(listsStore.load(), listsSaver, prices, completionListener, clock);
 
-		return new SkyLedgerApp(config, buildMenu(lists, catalog));
+		SidequestService sidequests = new SidequestService(sidequestsStore.load(), sidequestsSaver, prices, lists,
+				completionListener, clock);
+
+		NeuRecipeSource recipeSource = new NeuRecipeSource(new JavaArchiveFetcher(USER_AGENT), NeuRecipeSource.ARCHIVE_URL,
+				recipeStore.load(), recipeSaver, recipeWorker, clock);
+		RecipeService recipes = new RecipeService(recipeSource, prices, catalog);
+
+		return new SkyLedgerApp(config, buildMenu(lists, sidequests, recipes, catalog));
 	}
 
 	public SkyLedgerConfig config() {
@@ -141,11 +170,10 @@ public final class SkyLedgerApp {
 		return new MainMenuScreen(parent, menuEntries);
 	}
 
-	private static List<MenuEntry> buildMenu(ListService lists, ItemCatalog catalog) {
+	private static List<MenuEntry> buildMenu(ListService lists, SidequestService sidequests, RecipeService recipes, ItemCatalog catalog) {
 		return List.of(
-				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists, catalog)),
-				MenuEntry.planned(Component.translatable("skyledger.menu.sidequests")),
-				MenuEntry.planned(Component.translatable("skyledger.menu.recipes")),
+				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists, catalog, recipes)),
+				MenuEntry.available(Component.translatable("skyledger.menu.sidequests"), parent -> new SidequestsScreen(parent, sidequests, catalog, recipes)),
 				MenuEntry.planned(Component.translatable("skyledger.menu.history")),
 				MenuEntry.planned(Component.translatable("skyledger.menu.dashboard"))
 		);

@@ -1,7 +1,6 @@
 package com.skyledger.ui.lists;
 
 import com.skyledger.common.CoinFormat;
-import com.skyledger.lists.ListEntry;
 import com.skyledger.pricing.BazaarDetails;
 import com.skyledger.pricing.BazaarMode;
 import com.skyledger.pricing.PriceLookup;
@@ -17,10 +16,10 @@ import java.util.List;
 import java.util.Optional;
 
 /** Turns price data into the short texts the list screens draw. */
-final class PriceText {
+public final class PriceText {
 
 	/** A line of text and its colour. */
-	record Line(String text, int color) {
+	public record Line(String text, int color) {
 	}
 
 	private PriceText() {
@@ -43,7 +42,7 @@ final class PriceText {
 	}
 
 	/** One line about the refresh machinery: updating, error, or when prices were last updated. */
-	static Line status(PriceStatus status, Instant now) {
+	public static Line status(PriceStatus status, Instant now) {
 		if (status.refreshing()) {
 			String progress = status.progress() == null ? "" : " (" + status.progress() + ")";
 			return new Line(Component.translatable("skyledger.price.status.updating").getString() + progress, UiText.YELLOW);
@@ -76,7 +75,7 @@ final class PriceText {
 	}
 
 	/** The price line under an entry: unit price, line total, where it came from, and any warning. */
-	static Line entry(PriceLookup price, int quantity, Instant now) {
+	public static Line entry(PriceLookup price, int quantity, Instant now) {
 		if (!price.hasPrice()) {
 			String key = switch (price.reason()) {
 				case NOT_LINKED -> "skyledger.price.unavailable.not_linked";
@@ -97,10 +96,10 @@ final class PriceText {
 	}
 
 	/** Lines for the details screen of one entry. */
-	static List<com.skyledger.ui.InfoScreen.Line> details(ListEntry entry, PriceLookup price, Optional<BazaarDetails> bazaar,
+	public static List<com.skyledger.ui.InfoScreen.Line> details(int quantity, String name, String itemId, PriceLookup price, Optional<BazaarDetails> bazaar,
 			BazaarMode mode, Instant now) {
 		List<com.skyledger.ui.InfoScreen.Line> lines = new ArrayList<>();
-		lines.add(new com.skyledger.ui.InfoScreen.Line(entry.getQuantity() + " x " + entry.getName() + "  (" + entry.getItemId() + ")", UiText.WHITE));
+		lines.add(new com.skyledger.ui.InfoScreen.Line(quantity + " x " + name + "  (" + itemId + ")", UiText.WHITE));
 		if (bazaar.isPresent()) {
 			BazaarDetails d = bazaar.get();
 			lines.add(new com.skyledger.ui.InfoScreen.Line(Component.translatable("skyledger.info.bazaar").getString(), UiText.YELLOW));
@@ -115,7 +114,7 @@ final class PriceText {
 			lines.add(grey("skyledger.info.lowest_bin", CoinFormat.format(price.coins())));
 			lines.add(grey("skyledger.info.updated", age(price.fetchedAt(), now)));
 		} else {
-			Line line = entry(price, entry.getQuantity(), now);
+			Line line = entry(price, quantity, now);
 			lines.add(new com.skyledger.ui.InfoScreen.Line(line.text(), line.color()));
 		}
 		lines.add(new com.skyledger.ui.InfoScreen.Line("", UiText.GREY));

@@ -191,6 +191,19 @@ class CatalogServiceTest {
 	}
 
 	@Test
+	void itemsWithoutAPriceRankAfterPricedOnesWithTheSameMatch() {
+		http.answers.put("/resources/skyblock/items", "{\"success\":true,\"items\":["
+				+ "{\"id\":\"ENCHANTED_GRIFFIN_FEATHER\",\"name\":\"Enchanted Griffin Feather\"},"
+				+ "{\"id\":\"ENCHANTED_GRIFFIN_STONE\",\"name\":\"Enchanted Griffin Stones\"}]}");
+		CatalogService catalog = create(new CatalogData());
+		catalog.requestLoadIfNeeded();
+		catalog.setPricedCheck(id -> id.equals("ENCHANTED_GRIFFIN_STONE"));
+		assertEquals("Enchanted Griffin Stones", catalog.search("enchanted griffin", 10).get(0).name());
+		assertFalse(catalog.isPriced("ENCHANTED_GRIFFIN_FEATHER"));
+		assertEquals(2, catalog.search("enchanted griffin", 10).size());
+	}
+
+	@Test
 	void discoveredItemsAloneDoNotCountAsADownloadedItemList() {
 		http.answers.put("/resources/skyblock/items", ITEMS);
 		CatalogService catalog = create(new CatalogData());

@@ -33,6 +33,13 @@ public final class ItemIcons {
 		graphics.item(stackFor(material), x, y);
 	}
 
+	/** Draws a crafting table icon (the recipe button). */
+	public static void drawCraftingTable(GuiGraphicsExtractor graphics, int x, int y) {
+		graphics.item(CRAFTING_TABLE, x, y);
+	}
+
+	private static final ItemStack CRAFTING_TABLE = new ItemStack(Items.CRAFTING_TABLE);
+
 	private static ItemStack stackFor(String material) {
 		return CACHE.computeIfAbsent(material == null ? "" : material, key -> {
 			Item item = Items.PAPER;

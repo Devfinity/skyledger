@@ -6,8 +6,8 @@ Paths are relative to the repository root.
 
 | File | Purpose | Introduced | Last changed |
 |---|---|---|---|
-| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 3 |
-| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 3 |
+| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 5 |
+| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 5 |
 | `FILE_MANIFEST.md` | This file | Phase 0 | Phase 3 |
 | `CHANGELOG.md` | Per-phase changes | Phase 0 | Phase 3 |
 | `TESTING.md` | Build commands, checklists, test plans | Phase 0 | Phase 3 |
@@ -93,8 +93,42 @@ Paths are relative to the repository root.
 
 ## Files created at runtime (do not commit)
 
-`<minecraft folder>/config/skyledger/config.json`, `lists.json`, `prices.json` and `items.json`, and their `.bak` and `.corrupt-*` siblings.
+`<minecraft folder>/config/skyledger/config.json`, `lists.json`, `sidequests.json` (Phase 4), `prices.json` and `items.json`, and their `.bak` and `.corrupt-*` siblings.
 
+
+
+## Phase 5 (this zip also carries the Phase 4 revision 2 files)
+| File | Status | Purpose |
+|---|---|---|
+| `src/main/java/com/skyledger/recipes/*.java` (`RecipeType`, `Ingredient`, `Recipe`, `RecipeSource`, `RecipeIds`, `RecipeData`, `NeuRecipeParser`, `ArchiveFetcher`, `JavaArchiveFetcher`, `NeuRecipeSource`, `RecipeService`) | NEW | Recipe model, download and reading of NEU-REPO, cost calculation |
+| `src/main/java/com/skyledger/ui/recipes/RecipesScreen.java`, `RecipeBreakdownScreen.java` | NEW | The two recipe screens |
+| `src/main/java/com/skyledger/core/SkyLedgerApp.java` | REPLACE | Wires recipes, turns the Recipes menu entry on |
+| `src/main/resources/assets/skyledger/lang/en_us.json` | REPLACE | Recipe texts |
+| `src/main/java/com/skyledger/sidequests/SidequestService.java`, `Sidequest.java`, `SidequestStatus.java`, `SidequestEntry.java`, `SidequestsData.java` and `ui/sidequests/*` | REPLACE | Phase 4 revision 2 (promoted sidequest disappears) |
+| `src/test/java/com/skyledger/recipes/NeuRecipeSourceTest.java`, `RecipeServiceTest.java`, `FakeCatalog.java` | NEW | 28 tests |
+| `src/test/java/com/skyledger/pricing/MutableClock.java`, `TestPrices.java` | NEW/REPLACE | Test helpers |
+| `THIRD_PARTY_NOTICES.md` | NEW | Credit, exact list of what is taken from NotEnoughUpdates-REPO, MIT text |
+| `src/main/java/com/skyledger/recipes/NpcOffer.java` | NEW | An NPC coin offer |
+| `src/test/resources/neu/*.json`, `README.txt` | NEW | 11 real NEU item files (MIT, credit in README) used as fixtures |
+| `src/test/java/com/skyledger/sidequests/SidequestServiceTest.java` | REPLACE | Revision 2 tests |
+
+Nothing needs deleting. New runtime file: `config/skyledger/recipes.json`.
+
+## Phase 4 (sidequests, revision 2)
+| File | Status | Purpose |
+|---|---|---|
+| `src/main/java/com/skyledger/sidequests/Sidequest.java`, `SidequestEntry.java`, `SidequestStatus.java`, `SidequestsData.java`, `SidequestException.java` | NEW | Sidequest model and file content (`sidequests.json`) |
+| `src/main/java/com/skyledger/sidequests/SidequestService.java` | NEW | All sidequest rules: items, complete, promote (new list or merge), prices |
+| `src/main/java/com/skyledger/lists/NewEntry.java` | NEW | An entry handed to a list in bulk |
+| `src/main/java/com/skyledger/lists/ListService.java` | REPLACE | Adds `createListFrom` and `mergeEntries` |
+| `src/main/java/com/skyledger/ui/sidequests/SidequestsScreen.java`, `SidequestDetailScreen.java`, `PromoteScreen.java` | NEW | The three sidequest screens |
+| `src/main/java/com/skyledger/ui/lists/PriceText.java`, `ListsScreen.java`, `ListDetailScreen.java` | REPLACE | Made shareable with the sidequest screens (public members; `details` takes plain values) |
+| `src/main/java/com/skyledger/core/SkyLedgerApp.java` | REPLACE | Creates `SidequestService`, turns the Sidequests menu entry on |
+| `src/main/resources/assets/skyledger/lang/en_us.json` | REPLACE | Sidequest texts |
+| `src/test/java/com/skyledger/sidequests/SidequestServiceTest.java`, `src/test/java/com/skyledger/lists/ListBulkAddTest.java` | NEW | 15 + 6 tests |
+| `src/main/java/com/skyledger/catalog/CatalogService.java`, `src/test/java/com/skyledger/catalog/CatalogServiceTest.java` | REPLACE | Revision 4: typo ranking and pets first (+2 tests) |
+
+Nothing needs deleting. New runtime file: `config/skyledger/sidequests.json`.
 
 ## Phase 3 revision 2 (your test feedback)
 | File | Status | Purpose |

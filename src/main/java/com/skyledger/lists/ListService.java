@@ -18,7 +18,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -139,6 +142,99 @@ public final class ListService {
 		data.mutableLists().add(list);
 		persist();
 		return list;
+	}
+
+	/**
+	 * Creates a list that already holds the given entries and starts on the given date (a promoted sidequest keeps
+	 * its own creation date, so "days taken" counts from when the sidequest was made).
+	 */
+	public PriorityList createListFrom(String rawName, LocalDate createdOn, List<NewEntry> newEntries) {
+		requireWritable();
+		validateListName(rawName, null).ifPresent(ListService::fail);
+		if (newEntries == null || newEntries.isEmpty()) {
+			throw new ListException("There is nothing to put in the list.");
+		}
+		List<ListEntry> built = new ArrayList<>();
+		for (NewEntry newEntry : newEntries) {
+			built.add(build(newEntry));
+		}
+		PriorityList list = new PriorityList(clean(rawName), createdOn, clock.millis());
+		list.mutableEntries().addAll(built);
+		data.mutableLists().add(list);
+		persist();
+		return list;
+	}
+
+	/**
+	 * Adds entries to an open list. An item that is already on the list and not yet done gets its quantity raised
+	 * instead of a second line. Everything is checked first, so a refused merge changes nothing. The list keeps its
+	 * own creation date.
+	 */
+	public void mergeEntries(String listId, List<NewEntry> newEntries) {
+		requireWritable();
+		PriorityList list = requireActive(listId);
+		if (newEntries == null || newEntries.isEmpty()) {
+			throw new ListException("There is nothing to add to the list.");
+		}
+		Map<ListEntry, Integer> raised = new IdentityHashMap<>();
+		List<ListEntry> additions = new ArrayList<>();
+		for (NewEntry newEntry : newEntries) {
+			ListEntry built = build(newEntry);
+			ListEntry target = null;
+			for (ListEntry existing : list.getEntries()) {
+				if (!existing.isCompleted() && sameItem(existing, built)) {
+					target = existing;
+					break;
+				}
+			}
+			if (target != null) {
+				int sum = raised.getOrDefault(target, target.getQuantity()) + built.getQuantity();
+				checkMergedQuantity(sum, target);
+				raised.put(target, sum);
+				continue;
+			}
+			for (ListEntry added : additions) {
+				if (sameItem(added, built)) {
+					target = added;
+					break;
+				}
+			}
+			if (target != null) {
+				int sum = target.getQuantity() + built.getQuantity();
+				checkMergedQuantity(sum, target);
+				target.setQuantity(sum);
+			} else {
+				additions.add(built);
+			}
+		}
+		for (Map.Entry<ListEntry, Integer> change : raised.entrySet()) {
+			change.getKey().setQuantity(change.getValue());
+		}
+		list.mutableEntries().addAll(additions);
+		persist();
+	}
+
+	private ListEntry build(NewEntry newEntry) {
+		validateItemName(newEntry.name()).ifPresent(ListService::fail);
+		checkQuantity(newEntry.quantity());
+		ListEntry entry = new ListEntry(clean(newEntry.name()), newEntry.quantity());
+		if (newEntry.itemId() != null && !newEntry.itemId().isBlank()) {
+			entry.link(newEntry.itemId(), clean(newEntry.name()));
+		}
+		return entry;
+	}
+
+	private static boolean sameItem(ListEntry a, ListEntry b) {
+		if (a.isLinked() || b.isLinked()) {
+			return a.isLinked() && b.isLinked() && a.getItemId().equals(b.getItemId());
+		}
+		return ItemKeys.normalize(a.getName()).equals(ItemKeys.normalize(b.getName()));
+	}
+
+	private static void checkMergedQuantity(int sum, ListEntry entry) {
+		if (sum > MAX_QUANTITY) {
+			throw new ListException("Merging would make '" + entry.getName() + "' more than " + MAX_QUANTITY + ".");
+		}
 	}
 
 	public void renameList(String listId, String rawName) {

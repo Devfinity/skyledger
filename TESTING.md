@@ -21,6 +21,81 @@ A feature is never called complete on level 1 alone.
 
 ---
 
+# Phase 5 — Recipes
+
+## A. Add the files
+1. At the repo root: `unzip -o skyledger-phase5.zip`. Nothing needs deleting. (It also contains the Phase 4 revision 2 change.)
+2. `./gradlew build`. Expected: `BUILD SUCCESSFUL` and **156 tests**. If it fails, send me the red error text.
+3. `./gradlew runClient`, open a world, press K.
+
+## B. Test in the game (internet needed for the first start)
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Open a list that has a linked item (e.g. Enchanted Diamond) | A crafting table button sits where Info was; there is no Recipes entry in the main menu |
+| 2 | Click the crafting table, wait a few seconds if it says downloading | The recipe screen. `config/skyledger/recipes.json` appears. **If a red error shows, send me its exact text** (the archive URL is unverified) |
+| 3 | Put `enchanted diamond` x1 in a list and click its crafting table | Header "Crafting...", Craft yourself and Buy it directly costs, rows of Diamond; "cheapest of 2 recipes" |
+| 4 | Same for `enchanted coal block` x2 | Raw materials (Coal) with big totals; toggle **Show crafting steps** to see the tree with crafts and costs |
+| 5 | Same for `refined diamond` | Header says "Forge (takes 8h)" |
+| 6 | Same for `enchanted lapis lazuli` and `enchanted charcoal` (check the unit price per material) | Materials show a **price** (not "no price"). If one says "no price", tell me which (vanilla id mapping is unverified) |
+| 6b | Put `sand`, `blaze rod` or `magma cream` in a list and click its crafting table | A line "Sold by NPC An: 20 coins each ..." (An is the Crimson Isle NPC in the data); "- cheapest" if it beats the market price. If nothing shows, tell me |
+| 7 | Put an item with no recipe (e.g. `stonk pickaxe`) in a list | **No** crafting table button next to it |
+| 9 | Press Refresh on a breakdown | A message; prices update |
+| 10 | Offline, then restart the game | The old recipes still load from the file; Reload shows a named error and keeps the data |
+| 11 | Phase 4 recheck: promote a sidequest | It disappears and its items stay in the list |
+
+## C. Decisions I made that you can overrule
+- Update recipes when older than 7 days; retry a failed download after 15 minutes.
+- If a recipe has a missing price, another recipe with all prices known is preferred even when it costs more.
+- Only crafting and forge recipes are used.
+
+## D. What I could not verify
+The real archive download (my sandbox could not reach the archive hosts), the `INK_SACK-4` to `INK_SACK:4` price mapping, Bazaar mode meaning (still open from Phase 3), and everything in the game. The two screens only use calls already used by screens you ran.
+
+## E. Unit tests (Phase 5), 156 in total
+`NeuRecipeSourceTest` (12): ingredient and id parsing, real files (two recipes, old format, forge time, trade-only), archive reading, download, saved cache, age rules, failure keeps old data, empty archive. `RecipeServiceTest` (16): costs, quantity, output count, no double counting, cheapest recipe, unpriced and stale, no recipe, loops, deep chains, vanilla ids, price refresh, end-to-end on real files.
+
+---
+
+# Phase 4 — Sidequests and promotion
+
+## A. Add the files
+1. At the repo root: `unzip -o skyledger-phase4.zip`. Nothing needs deleting.
+2. `./gradlew build`. Expected: `BUILD SUCCESSFUL` and **122 tests**. If it fails, send me the red error text. Most likely cause: none of the new screens use a Minecraft name that was not already used in Phase 2 or 3, so a compile error would be a surprise: send it to me.
+3. `./gradlew runClient`, open a world, press K.
+
+## B. Test in the game
+| # | Do this | Expect |
+|---|---|---|
+| 1 | The main menu | "Sidequests" is a normal button now (not "coming soon") |
+| 2 | Open it, press **New sidequest**, type a name, Save | Empty sidequest screen opens: "No items yet..." and Complete and Promote are greyed out |
+| 3 | Add item: type `diamond`, Enter, quantity 5, Enter | Item with icon and a price line; cost line at the top |
+| 4 | Add 2 more items, one a pet (e.g. Penguin), one a made-up name | The made-up item says "no price: custom item" and the top shows a note about it |
+| 5 | Edit an item (change the quantity), then remove one with X | Changes show at once |
+| 6 | Press Back | Sidequests screen shows the name with the item count; Refresh prices shows a message |
+| 7 | Create a **priority list** with 1 item (e.g. Sponge), then go to a sidequest that has `diamond` and `sponge` and press **Promote** | The Promote screen shows "Promote to a new priority list" and your open list under "merge into" |
+| 8 | Choose the open list, confirm **Merge** | You land on the Sidequests screen and that sidequest is **gone**. In the list: Sponge quantity went up, Diamond is new. |
+| 9 | Make a second sidequest (do it on a later day if you can, or note today's date), press Promote, **Promote to a new priority list**, change the name, Save | The sidequest is gone; the new list exists with the items. |
+| 10 | Try a list name that already exists | Red error, nothing changes, the sidequest stays open |
+| 11 | On a completed (locked) sidequest | Add, Rename, Complete and Promote are greyed; Delete works |
+| 12 | A third sidequest with items: press **Complete**, confirm | "Sidequest completed!", locked, `[done]` in the overview. `run/logs/latest.log` has a "Goal completed: '...' (0 days, ...)" line |
+| 13 | Delete a sidequest | Asks first; it disappears; nothing is logged as completed |
+| 14 | Close the game and start it again | Open and done sidequests are still there; promoted ones stay gone |
+| 15 | Offline: open Sidequests | Old prices still show; a named connection error appears on the overview, no crash |
+
+## C. Decisions I made that you can overrule
+- A merge **keeps the existing list's creation date** (only a new list takes the sidequest's date).
+- When merging, an item already on the list that is still **open** gets its quantity raised instead of a second line; an item that is already ticked off gets a new line.
+- Lists that are completed are not offered as merge targets.
+- Complete and Promote need at least one item. Promoting asks for confirmation for a merge and uses the name form for a new list.
+
+## D. What I could not verify
+Everything above was only compiled and unit tested in my sandbox. The three screens were type-checked against my own Minecraft stubs, and use only calls already used by the Phase 2 and 3 screens that you built and ran.
+
+## E. Unit tests (Phase 4), 122 in total
+`SidequestServiceTest` (15): names, items, complete (needs an item, snapshot, lock), failed recording keeps it active, delete records nothing, promote to a new list keeps the date, a promoted sidequest is gone and cannot be reused, old promoted entries are removed on load, refused promotions change nothing, empty cannot be promoted, merge, merge targets, restart, newer file read-only, prices and wanted items. `ListBulkAddTest` (6): create with a given date, refusals, merge raise and append, done items are not raised, too large merge changes nothing, completed or missing list refused.
+
+---
+
 # Phase 3 — Pricing Integration (revision 2: search while typing, pets and books)
 
 ## A. Add the files
@@ -191,6 +266,6 @@ Result in my sandbox (JDK 21, Gson 2.13.1, stand-in test runner, not Gradle): 10
 # Planned tests for later phases
 - **Lists (Phase 2, now implemented above; schema migration still open):** a list with no entries is never completed; completing the last entry completes the list; a partially completed list stays active; removing the last unchecked entry completes the list if at least one entry remains; completed entries do not count toward remaining cost; completed lists reject edits; deleting an active list produces no completion event; schema migration keeps unknown fields.
 - **Pricing (Phase 3):** FRESH becomes STALE after the fresh window; a failed refresh leaves cached values intact; an item missing from a successful response is kept and ages; the retention limit produces UNAVAILABLE(`EXPIRED`); a scan with one failed page changes nothing; the refresh gate blocks calls inside the minimum interval; totals count unavailable lines separately instead of as 0.
-- **Sidequests (Phase 4):** an empty sidequest cannot be completed; promotion creates a list and removes nothing silently.
+- **Sidequests (Phase 4, now implemented, see section E above).**
 - **Recipes (Phase 5):** output `count` divides the cost correctly; ingredients are aggregated without double counting; cycles terminate; a missing recipe returns "unavailable"; a missing price propagates as UNAVAILABLE.
 - **History (Phase 6):** days taken uses calendar dates (created late on day 1, completed early on day 2 is 1 day; same day is 0); a time-zone change does not alter stored dates; recording the same goal twice stores one record; price snapshots do not change when current prices change; deleting an unfinished list records nothing.

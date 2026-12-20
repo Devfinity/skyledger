@@ -8,6 +8,7 @@ import com.skyledger.lists.ListService;
 import com.skyledger.lists.PriorityList;
 import com.skyledger.pricing.BazaarMode;
 import com.skyledger.pricing.RefreshResult;
+import com.skyledger.recipes.RecipeService;
 import com.skyledger.ui.FormScreen;
 import com.skyledger.ui.UiText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,15 +30,17 @@ public final class ListsScreen extends Screen {
 	private final Screen parent;
 	private final ListService lists;
 	private final ItemCatalog catalog;
+	private final RecipeService recipes;
 	private int page;
 	/** Result of the last Refresh press, shown until the screen closes. */
 	private String refreshMessage = "";
 
-	public ListsScreen(Screen parent, ListService lists, ItemCatalog catalog) {
+	public ListsScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes) {
 		super(Component.translatable("skyledger.lists.title"));
 		this.parent = parent;
 		this.lists = lists;
 		this.catalog = catalog;
+		this.recipes = recipes;
 	}
 
 	@Override
@@ -63,7 +66,7 @@ public final class ListsScreen extends Screen {
 			String label = list.getName() + " (" + summary.completedEntries() + "/" + summary.totalEntries() + ")" + state;
 			label = UiText.truncate(this.font, label, panelWidth - 12);
 			this.addRenderableWidget(Button.builder(Component.literal(label),
-							clicked -> this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, list.getId())))
+							clicked -> this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, recipes, list.getId())))
 					.bounds(x, y, panelWidth, 20)
 					.build());
 			y += ROW_HEIGHT;
@@ -131,7 +134,7 @@ public final class ListsScreen extends Screen {
 	}
 
 	/** Explains how trustworthy the total is: placeholder prices, stale prices, missing prices. */
-	static String summaryNotes(CostSummary summary) {
+	public static String summaryNotes(CostSummary summary) {
 		StringBuilder notes = new StringBuilder();
 		if (summary.unlinkedEntries() > 0) {
 			append(notes, Component.translatable("skyledger.lists.note.unlinked", summary.unlinkedEntries()).getString());
@@ -183,7 +186,7 @@ public final class ListsScreen extends Screen {
 					}
 				},
 				// A new list opens straight away; Back from it returns to this screen.
-				() -> new ListDetailScreen(this, lists, catalog, createdId[0]));
+				() -> new ListDetailScreen(this, lists, catalog, recipes, createdId[0]));
 		this.minecraft.gui.setScreen(form);
 	}
 }

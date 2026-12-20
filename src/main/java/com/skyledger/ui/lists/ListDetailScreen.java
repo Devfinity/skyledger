@@ -10,7 +10,8 @@ import com.skyledger.lists.ListService;
 import com.skyledger.lists.PriorityList;
 import com.skyledger.ui.ConfirmDialogScreen;
 import com.skyledger.ui.FormScreen;
-import com.skyledger.ui.InfoScreen;
+import com.skyledger.recipes.RecipeService;
+import com.skyledger.ui.recipes.RecipeBreakdownScreen;
 import com.skyledger.ui.ItemFormScreen;
 import com.skyledger.ui.ItemIcons;
 import com.skyledger.ui.UiText;
@@ -41,26 +42,28 @@ public final class ListDetailScreen extends Screen {
 	}
 
 	/** What is drawn next to a row's buttons. The price line is worked out every frame so it follows live price updates. */
-	private record RowText(ListEntry entry, String name, int textWidth, int y, int textX) {
+	private record RowText(ListEntry entry, String name, int textWidth, int y, int textX, int tableX, Button table) {
 	}
 
 	private final Screen parent;
 	private final ListService lists;
 	private final ItemCatalog catalog;
+	private final RecipeService recipes;
 	private final String listId;
 	private final Notice notice;
 	private final List<RowText> rowTexts = new ArrayList<>();
 	private int page;
 
-	public ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, String listId) {
-		this(parent, lists, catalog, listId, 0, null);
+	public ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId) {
+		this(parent, lists, catalog, recipes, listId, 0, null);
 	}
 
-	private ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, String listId, int page, Notice notice) {
+	private ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId, int page, Notice notice) {
 		super(Component.translatable("skyledger.lists.detail.title"));
 		this.parent = parent;
 		this.lists = lists;
 		this.catalog = catalog;
+		this.recipes = recipes;
 		this.listId = listId;
 		this.page = page;
 		this.notice = notice;
@@ -71,6 +74,7 @@ public final class ListDetailScreen extends Screen {
 		rowTexts.clear();
 		// Asking is cheap: the refresh gate decides whether anything is downloaded.
 		lists.requestPriceRefresh(false);
+		recipes.requestRecipeLoad();
 		Optional<PriorityList> found = lists.find(listId);
 		if (found.isEmpty()) {
 			this.minecraft.gui.setScreen(parent);
@@ -138,10 +142,15 @@ public final class ListDetailScreen extends Screen {
 		int removeX = x + panelWidth - 20;
 		int editX = removeX - 40;
 		int leftmostButton = editX;
-		int slotX = editX - 40;
+		int slotX = editX - 24;
+		int tableX = -1;
+		Button table = null;
 		if (entry.isLinked()) {
-			this.addRenderableWidget(Button.builder(Component.translatable("skyledger.lists.info"), clicked -> openInfo(entry))
-					.bounds(slotX, y, 38, 20).build());
+			// The crafting table icon is drawn over this button; it shows the recipe and craft-or-buy.
+			table = Button.builder(Component.empty(), clicked -> openRecipe(entry))
+					.bounds(slotX, y, 20, 20).build();
+			this.addRenderableWidget(table);
+			tableX = slotX + 2;
 			leftmostButton = slotX;
 		}
 		Button edit = Button.builder(Component.translatable("skyledger.lists.edit"), clicked -> openEditForm(entry))
@@ -156,7 +165,7 @@ public final class ListDetailScreen extends Screen {
 		int textX = x + 28 + ItemIcons.SIZE + 4;
 		int textWidth = leftmostButton - textX - 4;
 		String name = UiText.truncate(this.font, entry.getQuantity() + " x " + entry.getName(), textWidth);
-		rowTexts.add(new RowText(entry, name, textWidth, y, textX));
+		rowTexts.add(new RowText(entry, name, textWidth, y, textX, tableX, table));
 	}
 
 	@Override
@@ -203,6 +212,15 @@ public final class ListDetailScreen extends Screen {
 					? catalog.find(row.entry().getItemId()).map(ItemInfo::material).orElse(null)
 					: null;
 			ItemIcons.draw(graphics, material, x + 28, row.y() + 2);
+			if (row.table() != null) {
+				// Only items that can be crafted, forged or bought from an NPC get the button.
+				boolean craftable = recipes.isLoaded() && recipes.isObtainable(row.entry().getItemId());
+				row.table().visible = craftable;
+				row.table().active = craftable;
+				if (craftable) {
+					ItemIcons.drawCraftingTable(graphics, row.tableX(), row.y() + 2);
+				}
+			}
 			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 1, UiText.WHITE);
 			PriceText.Line price = PriceText.entry(lists.priceOf(row.entry()), row.entry().getQuantity(), now);
 			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 11, price.color());
@@ -234,7 +252,7 @@ public final class ListDetailScreen extends Screen {
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
-		return new ListDetailScreen(parent, lists, catalog, listId, atPage, withNotice);
+		return new ListDetailScreen(parent, lists, catalog, recipes, listId, atPage, withNotice);
 	}
 
 	/** Runs a change, then returns the screen to show: this list again, or the parent if it vanished. */
@@ -341,11 +359,8 @@ public final class ListDetailScreen extends Screen {
 				() -> refreshed(page, null)));
 	}
 
-	private void openInfo(ListEntry entry) {
-		this.minecraft.gui.setScreen(new InfoScreen(
-				Component.translatable("skyledger.info.title"),
-				PriceText.details(entry, lists.priceOf(entry), lists.bazaarDetails(entry), lists.bazaarMode(), Instant.now()),
-				refreshed(page, null)));
+	private void openRecipe(ListEntry entry) {
+		this.minecraft.gui.setScreen(new RecipeBreakdownScreen(refreshed(page, null), recipes, entry.getItemId(), entry.getQuantity()));
 	}
 
 	private void openRenameForm(PriorityList list) {

@@ -174,7 +174,11 @@ public final class ItemFormScreen extends Screen {
 			ItemIcons.draw(graphics, item.material(), x + 3, rowY + 0);
 			int textX = x + 3 + ItemIcons.SIZE + 4;
 			int color = selected ? UiText.YELLOW : UiText.WHITE;
-			UiText.left(graphics, this.font, UiText.truncate(this.font, (selected ? "> " : "") + item.name(), panelWidth - 30), textX, rowY + 5, color);
+			String label = (selected ? "> " : "") + item.name();
+			if (!catalog.isPriced(item.id())) {
+				label += " " + Component.translatable("skyledger.form.unpriced").getString();
+			}
+			UiText.left(graphics, this.font, UiText.truncate(this.font, label, panelWidth - 30), textX, rowY + 5, color);
 		}
 
 		int infoY = FIRST_ROW_Y + rowCount * ROW_HEIGHT + 2;
