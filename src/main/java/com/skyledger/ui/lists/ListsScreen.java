@@ -10,22 +10,25 @@ import com.skyledger.pricing.BazaarMode;
 import com.skyledger.pricing.RefreshResult;
 import com.skyledger.recipes.RecipeService;
 import com.skyledger.ui.FormScreen;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.UiText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/** Shows all priority lists, one button each, with a combined cost summary. */
-public final class ListsScreen extends Screen {
+/** All open priority lists as cards (progress, items, cost) with a combined summary. A completed list lives in Goal History only. */
+public final class ListsScreen extends ThemedScreen {
 
-	private static final int ROW_HEIGHT = 24;
+	private static final int MAX_PANEL_WIDTH = 440;
+	private static final int CARD_HEIGHT = 34;
+	private static final int ROW_GAP = 8;
 	private static final int FIRST_ROW_Y = 72;
-	private static final int FOOTER_HEIGHT = 84;
+	private static final int FOOTER_HEIGHT = 56;
 
 	private final Screen parent;
 	private final ListService lists;
@@ -48,83 +51,87 @@ public final class ListsScreen extends Screen {
 		// Asking is cheap: the refresh gate decides whether anything is downloaded.
 		lists.requestPriceRefresh(false);
 		catalog.requestLoadIfNeeded();
-		int panelWidth = Math.min(300, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginWideLayout();
+		header(this.title.getString());
 		List<PriorityList> all = lists.lists();
+		CostSummary total = lists.summarizeAll();
 
-		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
-		int pageCount = Math.max(1, (all.size() + perPage - 1) / perPage);
+		// Three stat cards.
+		int gap = 4;
+		int cardWidth = (panelWidth - 2 * gap) / 3;
+		String[] labels = {"skyledger.lists.stat.lists", "skyledger.lists.stat.items", "skyledger.lists.stat.cost"};
+		boolean unpriced = total.unpricedEntries() > 0;
+		String[] values = {Integer.toString(all.size()), Integer.toString(total.remainingEntries()),
+				CoinFormat.compact(total.remainingCoins()) + (unpriced ? "+" : "")};
+		for (int i = 0; i < 3; i++) {
+			int x = panelX + i * (cardWidth + gap);
+			panel(x, 24, cardWidth, 28, Theme.CARD, Theme.BORDER);
+			text(x + 6, 29, Component.translatable(labels[i]).getString(), Theme.MUTED, cardWidth - 12);
+			text(x + 6, 40, values[i], i == 2 && unpriced ? Theme.WARNING : Theme.TEXT, cardWidth - 12);
+		}
+
+		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / (CARD_HEIGHT + ROW_GAP));
+		int pageCount = pageCount(all.size(), perPage);
 		page = Math.max(0, Math.min(page, pageCount - 1));
-
 		int from = page * perPage;
 		int to = Math.min(all.size(), from + perPage);
 		int y = FIRST_ROW_Y;
 		for (int i = from; i < to; i++) {
 			PriorityList list = all.get(i);
 			CostSummary summary = lists.summarize(list);
-			String state = list.isCompleted() ? " [done]" : "";
-			String label = list.getName() + " (" + summary.completedEntries() + "/" + summary.totalEntries() + ")" + state;
-			label = UiText.truncate(this.font, label, panelWidth - 12);
-			this.addRenderableWidget(Button.builder(Component.literal(label),
-							clicked -> this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, recipes, list.getId())))
-					.bounds(x, y, panelWidth, 20)
-					.build());
-			y += ROW_HEIGHT;
+			panel(panelX, y, panelWidth, CARD_HEIGHT, Theme.CARD, Theme.BORDER);
+			fill(panelX + 1, y + 1, panelX + 3, y + CARD_HEIGHT - 1, Theme.ACCENT);
+			int inner = panelWidth - 16 - 50;
+			double fraction = summary.totalEntries() == 0 ? 0 : (double) summary.completedEntries() / summary.totalEntries();
+			text(panelX + 8, y + 5, list.getName(), Theme.TEXT, inner - 30);
+			textRight(panelX + panelWidth - 56, y + 5, (int) Math.floor(fraction * 100) + "%", Theme.ACCENT);
+			bar(panelX + 8, y + 16, inner, 4, fraction, Theme.ACCENT);
+			String line = Component.translatable("skyledger.dashboard.goals.row", summary.completedEntries(), summary.totalEntries(),
+					CoinFormat.compact(summary.remainingCoins()) + (summary.unpricedEntries() > 0 ? "+" : "")).getString();
+			text(panelX + 8, y + 23, line, summary.unpricedEntries() > 0 ? Theme.WARNING : Theme.MUTED, inner);
+			String id = list.getId();
+			addButton(Component.translatable("skyledger.dashboard.open"), panelX + panelWidth - 52, y + 9, 46, 16, Style.NORMAL,
+					() -> this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, recipes, id)));
+			y += CARD_HEIGHT + ROW_GAP;
+		}
+		if (all.isEmpty()) {
+			emptyState(FIRST_ROW_Y, Component.translatable("skyledger.lists.none").getString());
 		}
 
-		int footerY = this.height - 28;
-		int settingsY = footerY - 24;
-		Button previous = Button.builder(Component.literal("<"), clicked -> changePage(-1))
-				.bounds(x, settingsY, 20, 20).build();
+		int rowA = this.height - 48;
+		int rowB = this.height - 26;
+		Button previous = addButton(Component.literal("<"), panelX, rowA, 20, 18, Style.NORMAL, () -> changePage(-1));
 		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> changePage(1))
-				.bounds(x + panelWidth - 20, settingsY, 20, 20).build();
+		Button next = addButton(Component.literal(">"), panelX + panelWidth - 20, rowA, 20, 18, Style.NORMAL, () -> changePage(1));
 		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
-
-		int middle = (panelWidth - 40 - 8) / 2;
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.lists.refresh"), clicked -> refresh())
-				.bounds(x + 24, settingsY, middle, 20).build());
+		int middle = (panelWidth - 48 - gap) / 2;
+		addButton(Component.translatable("skyledger.lists.refresh"), panelX + 24, rowA, middle, 18, Style.NORMAL, this::refresh);
 		Component modeLabel = Component.translatable(lists.bazaarMode() == BazaarMode.INSTANT_BUY
 				? "skyledger.lists.mode.instant_buy" : "skyledger.lists.mode.buy_order");
-		this.addRenderableWidget(Button.builder(modeLabel, clicked -> switchMode())
-				.bounds(x + 28 + middle, settingsY, middle, 20).build());
+		addButton(modeLabel, panelX + 24 + middle + gap, rowA, middle, 18, Style.NORMAL, this::switchMode);
 
-		Button create = Button.builder(Component.translatable("skyledger.lists.new"), clicked -> openCreateForm())
-				.bounds(this.width / 2 - 104, footerY, 100, 20).build();
+		int half = (panelWidth - gap) / 2;
+		Button create = addButton(Component.translatable("skyledger.lists.new"), panelX, rowB, half, 18, Style.PRIMARY, this::openCreateForm);
 		create.active = !lists.isReadOnly();
-		this.addRenderableWidget(create);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(this.width / 2 + 4, footerY, 100, 20).build());
+		addButton(Component.translatable("skyledger.common.back"), panelX + half + gap, rowB, panelWidth - half - gap, 18, Style.NORMAL, this::onClose);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		UiText.centered(graphics, this.font, this.title.getString(), center, 12, UiText.WHITE);
-
-		CostSummary all = lists.summarizeAll();
-		String summary = Component.translatable("skyledger.lists.summary",
-				all.remainingEntries(), CoinFormat.format(all.remainingCoins())).getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, summary, this.width - 20), center, 28, UiText.WHITE);
-
-		String notes = summaryNotes(all);
-		if (!notes.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, notes, this.width - 20), center, 38, UiText.YELLOW);
-		}
-		PriceText.Line status = PriceText.status(lists.priceStatus(), Instant.now());
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, status.text(), this.width - 20), center, 48, status.color());
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		drawPriceStatus(graphics, lists.priceStatus());
+		int y = 56;
+		int width = panelWidth;
 		if (lists.isReadOnly()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.readonly").getString(), center, 58, UiText.RED);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, Component.translatable("skyledger.lists.readonly").getString(), width), panelX, y, Theme.ERROR);
 		} else if (lists.lastSaveError().isPresent()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, lists.lastSaveError().get(), this.width - 20), center, 58, UiText.RED);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, lists.lastSaveError().get(), width), panelX, y, Theme.ERROR);
 		} else if (!refreshMessage.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, refreshMessage, this.width - 20), center, 58, UiText.WHITE);
-		}
-		if (lists.lists().isEmpty()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.none").getString(), center, FIRST_ROW_Y + 8, UiText.GREY);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, refreshMessage, width), panelX, y, Theme.MUTED);
+		} else {
+			String notes = summaryNotes(lists.summarizeAll());
+			if (!notes.isEmpty()) {
+				UiText.left(graphics, this.font, UiText.truncate(this.font, notes, width), panelX, y, Theme.WARNING);
+			}
 		}
 	}
 
@@ -159,6 +166,7 @@ public final class ListsScreen extends Screen {
 	private void refresh() {
 		RefreshResult result = lists.requestPriceRefresh(true);
 		refreshMessage = Component.translatable("skyledger.refresh." + result.name().toLowerCase(java.util.Locale.ROOT)).getString();
+		this.minecraft.gui.setScreen(this);
 	}
 
 	private void switchMode() {

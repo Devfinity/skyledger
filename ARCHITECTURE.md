@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — SkyLedger
 
-Status: **Phases 0 to 5 approved; Phase 6 (goal history) approved 2026-12-20 with revision 1 (completed goals leave Lists/Sidequests; Clear history button), delivered awaiting your build.** The current state and what was verified are in PROJECT_STATE.md.
+Status: **Phases 0 to 6 approved (Phase 6 with revision 1: completed goals leave Lists/Sidequests, Clear history); Phase 7 (dashboard) delivered, awaiting your build and test.** The current state and what was verified are in PROJECT_STATE.md.
 
 Evidence labels used below:
 - **Verified (docs)**: confirmed from official or primary documentation found in search. Not a build.
@@ -55,7 +55,7 @@ com.skyledger.lists       PriorityList model, ListService
 com.skyledger.sidequests  Sidequest model, SidequestService
 com.skyledger.recipes     Recipe model, RecipeSource, RecipeService
 com.skyledger.history     GoalRecord, HistoryService
-com.skyledger.ui          Screen base, widgets, MenuEntry, MainMenuScreen
+com.skyledger.ui          Theme (colours), ThemedScreen (base class for every screen: dark background, button skins), forms, dialogs
 com.skyledger.ui.lists / .sidequests / .recipes / .history / .dashboard    feature screens
 com.skyledger.core        mod entrypoint, SkyLedgerApp (wiring), config, keybind, command
 ```
@@ -82,13 +82,12 @@ history    = new HistoryService(historyStore, clock)                  // impleme
 lists      = new ListService(listStore, prices, history, clock)
 sidequests = new SidequestService(sideStore, prices, history, lists, clock)
 recipes    = new RecipeService(recipeSource, prices, catalog)
-menu       = List.of(new MenuEntry("Lists", () -> new ListsScreen(...)), ...)
-             new MainMenuScreen(menu)
+createDashboard(parent) = new DashboardScreen(parent, dashboardService, lists, sidequests, history, catalog, recipes)
 ```
 
 Interfaces exist only where there is a real boundary or a test needs a fake: `PriceService`, `ItemCatalog`, `CompletionListener`, `RecipeSource`. `ListService`, `SidequestService`, `RecipeService` and `HistoryService` are plain classes.
 
-Navigation: core builds a `List<MenuEntry>` (title + `Supplier<Screen>`) and passes it to `MainMenuScreen`. Each phase only adds an entry in core. Screens inside a feature create their child screens directly and pass along the services they already hold. There is no navigation registry.
+Navigation: there is no main menu. The K key and `/skyledger` open the dashboard (`SkyLedgerApp.createDashboard(null)`). Priority Lists, Sidequests and Goal History are opened by three buttons inside the dashboard and are reachable only from there. Every screen extends `ThemedScreen`: it draws the dark background and queued panels, and paints a themed face (normal, primary green, danger red, selected) over each vanilla `Button`, which keeps its own click, keyboard and narration behaviour. Screens inside a feature create their child screens directly and pass along the services they already hold. There is no navigation registry.
 
 ## 6. Contracts (final signatures are fixed in the phase that introduces them)
 
@@ -272,8 +271,8 @@ No two agents edit the same file. Interfaces are written by Agent 1 first.
 | 4 | Sidequests and promotion (new list or merge; keeps original date; promoted sidequest disappears). **Approved 2026-12-19** |
 | 5 | Recipe breakdown (crafting and forge, NPC offers, cheapest recipe by price). **Approved 2026-12-20** |
 | 6 | Goal history (append-only record of completed goals with price snapshots). **Delivered, awaiting your test** |
-| 7 | Dashboard |
-| 8 | Final QA |
+| 7 | Dashboard (`dashboard` package: `DashboardService` builds a read-only `Dashboard` from lists, sidequests, history and the price service; `ui.dashboard.DashboardScreen` with five tabs and a fixed dark theme in `Theme`; `ui.CongratsScreen` after a completion). The only action the service offers is a price refresh. **Approved 2026-12-21** |
+| 8 | Final QA, the drop-in jar, and the test of the FurfSky Reborn support (code delivered ahead of the phase, see CHANGELOG) |
 
 Goal completion logic arrives in Phase 2 (list auto-completion) with the `CompletionListener` interface and a no-op listener; Phase 6 supplies the real `HistoryService`. This keeps phases independent.
 

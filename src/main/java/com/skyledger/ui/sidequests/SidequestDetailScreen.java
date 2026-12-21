@@ -10,6 +10,8 @@ import com.skyledger.sidequests.SidequestEntry;
 import com.skyledger.sidequests.SidequestException;
 import com.skyledger.sidequests.SidequestService;
 import com.skyledger.ui.ConfirmDialogScreen;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.FormScreen;
 import com.skyledger.recipes.RecipeService;
 import com.skyledger.ui.recipes.RecipeBreakdownScreen;
@@ -34,10 +36,10 @@ import java.util.Optional;
  * <p>The sidequest is looked up by id every time the screen is built, so the screen always shows the current state.
  * A completed sidequest is shown locked.
  */
-public final class SidequestDetailScreen extends Screen {
+public final class SidequestDetailScreen extends ThemedScreen {
 
-	private static final int ROW_HEIGHT = 24;
-	private static final int FIRST_ROW_Y = 66;
+	private static final int ROW_HEIGHT = 30;
+	private static final int FIRST_ROW_Y = 72;
 	private static final int FOOTER_HEIGHT = 106;
 
 	/** A message shown under the title. */
@@ -45,7 +47,7 @@ public final class SidequestDetailScreen extends Screen {
 	}
 
 	/** What is drawn next to a row's buttons. The price line is worked out every frame so it follows live price updates. */
-	private record RowText(SidequestEntry entry, String name, int textWidth, int y, int textX, int tableX, Button table) {
+	private record RowText(SidequestEntry entry, String name, int textWidth, int y, int textX, int iconX, int tableX, Button table) {
 	}
 
 	private final Screen parent;
@@ -86,9 +88,30 @@ public final class SidequestDetailScreen extends Screen {
 		Sidequest quest = found.get();
 		boolean locked = !quest.isActive() || sidequests.isReadOnly();
 
-		int panelWidth = Math.min(360, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginWideLayout();
+		header(quest.getName());
+		int x = panelX;
 		List<SidequestEntry> entries = quest.getEntries();
+
+		CostSummary summary = sidequests.summarize(quest);
+		String line;
+		int lineColor = Theme.TEXT;
+		if (quest.isCompleted()) {
+			line = Component.translatable("skyledger.sidequests.completed", String.valueOf(quest.getCompletedOn())).getString();
+			lineColor = Theme.SUCCESS;
+		} else {
+			line = Component.translatable("skyledger.sidequests.detail.summary",
+					summary.totalEntries(), CoinFormat.format(summary.remainingCoins())).getString();
+		}
+		text(x, 22, line, lineColor, panelWidth);
+		fill(x, 33, x + panelWidth, 35, Theme.OLIVE);
+		String notes = ListsScreen.summaryNotes(summary);
+		if (!notes.isEmpty()) {
+			text(x, 40, notes, Theme.WARNING, panelWidth);
+		}
+		if (!quest.isActive()) {
+			text(x, 49, Component.translatable("skyledger.sidequests.locked").getString(), Theme.MUTED, panelWidth);
+		}
 
 		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
 		int pageCount = Math.max(1, (entries.size() + perPage - 1) / perPage);
@@ -98,142 +121,94 @@ public final class SidequestDetailScreen extends Screen {
 		int to = Math.min(entries.size(), from + perPage);
 		int y = FIRST_ROW_Y;
 		for (int i = from; i < to; i++) {
+			panel(x, y - 2, panelWidth, 28, Theme.CARD, Theme.BORDER);
 			addEntryRow(quest, entries.get(i), x, panelWidth, y, locked);
 			y += ROW_HEIGHT;
 		}
+		if (entries.isEmpty()) {
+			emptyState(FIRST_ROW_Y, Component.translatable("skyledger.sidequests.detail.empty").getString());
+		}
 
-		int pagerY = this.height - 100;
-		Button previous = Button.builder(Component.literal("<"), clicked -> goToPage(page - 1))
-				.bounds(x, pagerY, 20, 20).build();
-		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> goToPage(page + 1))
-				.bounds(x + panelWidth - 20, pagerY, 20, 20).build();
-		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
+		pager(this.height - 94, page, pageCount, this::changePage);
 
-		int half = Math.min(150, (panelWidth - 4) / 2);
-		int left = this.width / 2 - half - 2;
-		int right = this.width / 2 + 2;
-		int row1 = this.height - 76;
-		int row2 = this.height - 52;
-		int row3 = this.height - 28;
+		int half = Math.min(150, (panelWidth - 6) / 2);
+		int left = this.width / 2 - half - 3;
+		int right = this.width / 2 + 3;
+		int row1 = this.height - 70;
+		int row2 = this.height - 48;
+		int row3 = this.height - 26;
 		boolean hasItems = !entries.isEmpty();
 
-		Button add = Button.builder(Component.translatable("skyledger.lists.add"), clicked -> openAddForm())
-				.bounds(left, row1, half, 20).build();
+		Button add = addButton(Component.translatable("skyledger.lists.add"), left, row1, half, 18, Style.PRIMARY, this::openAddForm);
 		add.active = !locked;
-		this.addRenderableWidget(add);
-		Button rename = Button.builder(Component.translatable("skyledger.lists.rename"), clicked -> openRenameForm(quest))
-				.bounds(right, row1, half, 20).build();
+		Button rename = addButton(Component.translatable("skyledger.lists.rename"), right, row1, half, 18, Style.NORMAL, () -> openRenameForm(quest));
 		rename.active = !locked;
-		this.addRenderableWidget(rename);
-
-		Button complete = Button.builder(Component.translatable("skyledger.sidequests.complete"), clicked -> confirmComplete())
-				.bounds(left, row2, half, 20).build();
+		Button complete = addButton(Component.translatable("skyledger.sidequests.complete"), left, row2, half, 18, Style.PRIMARY, this::confirmComplete);
 		complete.active = !locked && hasItems;
-		this.addRenderableWidget(complete);
-		Button promote = Button.builder(Component.translatable("skyledger.sidequests.promote"), clicked -> openPromote())
-				.bounds(right, row2, half, 20).build();
+		Button promote = addButton(Component.translatable("skyledger.sidequests.promote"), right, row2, half, 18, Style.NORMAL, this::openPromote);
 		promote.active = !locked && hasItems;
-		this.addRenderableWidget(promote);
-
-		Button delete = Button.builder(Component.translatable("skyledger.sidequests.delete"), clicked -> confirmDelete(quest))
-				.bounds(left, row3, half, 20).build();
+		Button delete = addButton(Component.translatable("skyledger.sidequests.delete"), left, row3, half, 18, Style.DANGER, () -> confirmDelete(quest));
 		delete.active = !sidequests.isReadOnly();
-		this.addRenderableWidget(delete);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(right, row3, half, 20).build());
+		addButton(Component.translatable("skyledger.common.back"), right, row3, half, 18, Style.NORMAL, this::onClose);
 	}
 
 	private void addEntryRow(Sidequest quest, SidequestEntry entry, int x, int panelWidth, int y, boolean locked) {
-		int removeX = x + panelWidth - 20;
-		int editX = removeX - 40;
+		boolean roomy = panelWidth >= 560;
+		int editWidth = roomy ? 54 : 38;
+		int removeWidth = roomy ? 24 : 20;
+		int removeX = x + panelWidth - removeWidth - 3;
+		int editX = removeX - editWidth - 2;
 		int leftmostButton = editX;
-		int slotX = editX - 24;
+		int slotX = editX - 26;
 		int tableX = -1;
 		Button table = null;
 		if (entry.isLinked()) {
-			table = Button.builder(Component.empty(), clicked -> openRecipe(entry))
-					.bounds(slotX, y, 20, 20).build();
-			this.addRenderableWidget(table);
+			table = addButton(Component.empty(), slotX, y + 2, 20, 20, Style.NORMAL, () -> openRecipe(entry));
 			tableX = slotX + 2;
 			leftmostButton = slotX;
 		}
-		Button edit = Button.builder(Component.translatable("skyledger.lists.edit"), clicked -> openEditForm(entry))
-				.bounds(editX, y, 38, 20).build();
+		Button edit = addButton(Component.translatable("skyledger.lists.edit"), editX, y + 2, editWidth, 20, Style.NORMAL, () -> openEditForm(entry));
 		edit.active = !locked;
-		this.addRenderableWidget(edit);
-		Button remove = Button.builder(Component.literal("X"), clicked -> onRemove(entry))
-				.bounds(removeX, y, 20, 20).build();
+		Button remove = addButton(Component.literal("X"), removeX, y + 2, removeWidth, 20, Style.DANGER_SOFT, () -> onRemove(entry));
 		remove.active = !locked;
-		this.addRenderableWidget(remove);
 
-		int textX = x + 4 + ItemIcons.SIZE + 4;
+		int iconX = x + 6;
+		int textX = iconX + ItemIcons.SIZE + 4;
 		int textWidth = leftmostButton - textX - 4;
 		String name = UiText.truncate(this.font, entry.getQuantity() + " x " + entry.getName(), textWidth);
-		rowTexts.add(new RowText(entry, name, textWidth, y, textX, tableX, table));
+		rowTexts.add(new RowText(entry, name, textWidth, y, textX, iconX, tableX, table));
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		Optional<Sidequest> found = sidequests.find(questId);
-		if (found.isEmpty()) {
-			return;
-		}
-		Sidequest quest = found.get();
-		int panelWidth = Math.min(360, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
-
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, quest.getName(), this.width - 20), center, 10, UiText.WHITE);
-
-		CostSummary summary = sidequests.summarize(quest);
-		String line;
-		int lineColor = UiText.WHITE;
-		if (quest.isCompleted()) {
-			line = Component.translatable("skyledger.sidequests.completed", String.valueOf(quest.getCompletedOn())).getString();
-			lineColor = UiText.GREEN;
-		} else {
-			line = Component.translatable("skyledger.sidequests.detail.summary",
-					summary.totalEntries(), CoinFormat.format(summary.remainingCoins())).getString();
-		}
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, line, this.width - 20), center, 24, lineColor);
-
-		String notes = ListsScreen.summaryNotes(summary);
-		if (!notes.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, notes, this.width - 20), center, 36, UiText.YELLOW);
-		}
-		if (!quest.isActive()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.sidequests.locked").getString(), center, 48, UiText.GREY);
-		}
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Notice shown = currentNotice();
 		if (shown != null) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, shown.text(), this.width - 20), center, quest.isActive() ? 48 : 57, shown.color());
+			UiText.left(graphics, this.font, UiText.truncate(this.font, shown.text(), panelWidth), panelX, 55, shown.color());
 		}
-
 		Instant now = Instant.now();
 		for (RowText row : rowTexts) {
 			String material = row.entry().isLinked()
 					? catalog.find(row.entry().getItemId()).map(ItemInfo::material).orElse(null)
 					: null;
-			ItemIcons.draw(graphics, material, x + 4, row.y() + 2);
+			ItemIcons.draw(graphics, material, row.entry().isLinked() ? row.entry().getItemId() : null, row.iconX(), row.y() + 4);
 			if (row.table() != null) {
 				// Only items that can be crafted, forged or bought from an NPC get the button.
 				boolean craftable = recipes.isLoaded() && recipes.isObtainable(row.entry().getItemId());
 				row.table().visible = craftable;
 				row.table().active = craftable;
-				if (craftable) {
-					ItemIcons.drawCraftingTable(graphics, row.tableX(), row.y() + 2);
-				}
 			}
-			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 1, UiText.WHITE);
+			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 3, Theme.TEXT);
 			PriceText.Line price = PriceText.entry(sidequests.priceOf(row.entry()), row.entry().getQuantity(), now);
-			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 11, price.color());
+			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 14, themed(price.color()));
 		}
-		if (quest.getEntries().isEmpty()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.sidequests.detail.empty").getString(), center, FIRST_ROW_Y + 8, UiText.GREY);
+	}
+
+	@Override
+	protected void extractOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		for (RowText row : rowTexts) {
+			if (row.table() != null && row.table().visible) {
+				ItemIcons.drawCraftingTable(graphics, row.tableX(), row.y() + 4);
+			}
 		}
 	}
 
@@ -247,15 +222,15 @@ public final class SidequestDetailScreen extends Screen {
 			return notice;
 		}
 		if (sidequests.isReadOnly()) {
-			return new Notice(Component.translatable("skyledger.sidequests.readonly").getString(), UiText.RED);
+			return new Notice(Component.translatable("skyledger.sidequests.readonly").getString(), Theme.ERROR);
 		}
-		return sidequests.lastSaveError().map(text -> new Notice(text, UiText.RED)).orElse(null);
+		return sidequests.lastSaveError().map(text -> new Notice(text, Theme.ERROR)).orElse(null);
 	}
 
 	// ---- actions ----
 
-	private void goToPage(int newPage) {
-		this.minecraft.gui.setScreen(refreshed(newPage, null));
+	private void changePage(int delta) {
+		this.minecraft.gui.setScreen(refreshed(page + delta, null));
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
@@ -267,13 +242,13 @@ public final class SidequestDetailScreen extends Screen {
 		try {
 			change.run();
 		} catch (SidequestException e) {
-			return refreshed(page, new Notice(e.getMessage(), UiText.RED));
+			return refreshed(page, new Notice(e.getMessage(), Theme.ERROR));
 		}
 		if (sidequests.find(questId).isEmpty()) {
 			// The sidequest was completed: it now lives only in Goal History, so go back to the sidequests.
-			return parent;
+			return new com.skyledger.ui.CongratsScreen(parent);
 		}
-		return refreshed(page, successText == null ? null : new Notice(successText, UiText.GREEN));
+		return refreshed(page, successText == null ? null : new Notice(successText, Theme.SUCCESS));
 	}
 
 	private void onRemove(SidequestEntry entry) {
@@ -295,13 +270,14 @@ public final class SidequestDetailScreen extends Screen {
 				Component.translatable("skyledger.sidequests.confirm.delete.title"),
 				List.of(quest.getName(), Component.translatable("skyledger.sidequests.confirm.delete.line").getString()),
 				Component.translatable("skyledger.sidequests.delete"),
+				ThemedScreen.Style.DANGER,
 				refreshed(page, null),
 				() -> {
 					try {
 						sidequests.deleteSidequest(questId);
 						return parent;
 					} catch (SidequestException e) {
-						return refreshed(page, new Notice(e.getMessage(), UiText.RED));
+						return refreshed(page, new Notice(e.getMessage(), Theme.ERROR));
 					}
 				}));
 	}

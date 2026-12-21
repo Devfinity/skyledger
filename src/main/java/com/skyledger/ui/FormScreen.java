@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * form stays open) or an empty Optional on success (the form then shows {@code afterSuccess}).
  * Enter moves to the next field and saves from the last one. Typed text is mirrored into an array so it survives the window being resized.
  */
-public final class FormScreen extends Screen {
+public final class FormScreen extends ThemedScreen {
 
 	/** One text field. */
 	public record Field(Component label, String initialValue, int maxLength) {
@@ -35,6 +35,7 @@ public final class FormScreen extends Screen {
 	private final String[] values;
 	private EditBox[] boxes;
 	private String error = "";
+	private int errorY;
 
 	public FormScreen(Component title, List<Field> fields, Screen cancelTarget,
 			Function<String[], Optional<String>> submit, Supplier<Screen> afterSuccess) {
@@ -51,12 +52,19 @@ public final class FormScreen extends Screen {
 
 	@Override
 	protected void init() {
-		int boxWidth = Math.min(220, this.width - 40);
+		beginLayout(340);
+		header(this.title.getString());
+		int boxWidth = Math.min(260, panelWidth - 24);
 		int x = (this.width - boxWidth) / 2;
 		boxes = new EditBox[fields.size()];
-		int y = 56;
+		int cardHeight = 14 + fields.size() * 40 + 34;
+		// Centred in the window (the error line under the card counts as part of the block).
+		int cardTop = Math.max(24, (this.height - cardHeight - 16) / 2);
+		panel(panelX, cardTop, panelWidth, cardHeight, Theme.CARD, Theme.BORDER);
+		int y = cardTop + 28;
 		for (int i = 0; i < fields.size(); i++) {
 			final int index = i;
+			text(x, y - 12, fields.get(i).label().getString(), Theme.MUTED, boxWidth);
 			EditBox box = new EditBox(this.font, x, y, boxWidth, 20, fields.get(i).label());
 			box.setMaxLength(fields.get(i).maxLength());
 			box.setValue(values[i]);
@@ -67,29 +75,17 @@ public final class FormScreen extends Screen {
 		}
 		this.setInitialFocus(boxes[0]);
 
-		int buttonY = y + 4;
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.save"), clicked -> save())
-				.bounds(this.width / 2 - 104, buttonY, 100, 20)
-				.build());
-		this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), clicked -> this.onClose())
-				.bounds(this.width / 2 + 4, buttonY, 100, 20)
-				.build());
+		int buttonY = y - 6;
+		int half = (boxWidth - 6) / 2;
+		addButton(Component.translatable("skyledger.common.save"), x, buttonY, half, 18, Style.PRIMARY, this::save);
+		addButton(Component.translatable("gui.cancel"), x + half + 6, buttonY, boxWidth - half - 6, 18, Style.NORMAL, this::onClose);
+		errorY = buttonY + 24;
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		int boxWidth = Math.min(220, this.width - 40);
-		int x = (this.width - boxWidth) / 2;
-		UiText.centered(graphics, this.font, this.title.getString(), center, 20, UiText.WHITE);
-		int y = 56;
-		for (Field field : fields) {
-			UiText.left(graphics, this.font, field.label().getString(), x, y - 11, UiText.GREY);
-			y += 40;
-		}
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (!error.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, y + 32, UiText.RED);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), this.width / 2, errorY, Theme.ERROR);
 		}
 	}
 

@@ -1,6 +1,8 @@
 package com.skyledger.ui;
 
-import com.skyledger.common.LegacyMaterials;
+import com.skyledger.common.IconNames;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -24,13 +26,28 @@ public final class ItemIcons {
 	public static final int SIZE = 16;
 
 	private static final Map<String, ItemStack> CACHE = new HashMap<>();
+	private static boolean skyblockData = true;
 
 	private ItemIcons() {
 	}
 
-	/** Draws the icon with its top-left corner at x, y. A missing or unknown material draws a paper icon. */
+	/** Whether icon stacks carry the SkyBlock id (for texture packs). Set once at startup from the config. */
+	public static void setSkyblockData(boolean enabled) {
+		skyblockData = enabled;
+		CACHE.clear();
+	}
+
+	/**
+	 * Draws the icon with its top-left corner at x, y. {@code itemId} is optional: it is tried as a vanilla item name
+	 * when the Hypixel material does not give an icon. A paper icon is drawn only when nothing can be identified.
+	 */
+	public static void draw(GuiGraphicsExtractor graphics, String material, String itemId, int x, int y) {
+		graphics.item(stackFor(material, itemId), x, y);
+	}
+
+	/** Same as {@link #draw(GuiGraphicsExtractor, String, String, int, int)} without an item id. */
 	public static void draw(GuiGraphicsExtractor graphics, String material, int x, int y) {
-		graphics.item(stackFor(material), x, y);
+		draw(graphics, material, null, x, y);
 	}
 
 	/** Draws a crafting table icon (the recipe button). */
@@ -39,22 +56,28 @@ public final class ItemIcons {
 	}
 
 	private static final ItemStack CRAFTING_TABLE = new ItemStack(Items.CRAFTING_TABLE);
+	private static final Logger LOGGER = LoggerFactory.getLogger("skyledger");
 
-	private static ItemStack stackFor(String material) {
-		return CACHE.computeIfAbsent(material == null ? "" : material, key -> {
-			Item item = Items.PAPER;
-			String modern = LegacyMaterials.modernName(key);
-			if (modern != null) {
+	private static ItemStack stackFor(String material, String itemId) {
+		String cacheKey = (material == null ? "" : material) + "|" + (itemId == null ? "" : itemId);
+		return CACHE.computeIfAbsent(cacheKey, key -> {
+			for (String name : IconNames.candidates(material, itemId)) {
 				try {
-					Item found = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("minecraft", modern));
+					Item found = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("minecraft", name));
 					if (found != null && found != Items.AIR) {
-						item = found;
+						ItemStack stack = new ItemStack(found);
+						if (skyblockData && itemId != null && itemId.matches("[A-Z0-9_]+")) {
+							SkyblockStacks.tag(stack, itemId);
+						}
+						return stack;
 					}
 				} catch (RuntimeException e) {
-					// An odd material name: keep the paper icon.
+					// An odd name: try the next candidate.
 				}
 			}
-			return new ItemStack(item);
+			// Logged once per distinct item (the result is cached), so a log shows exactly which items get paper.
+			LOGGER.info("No vanilla icon for item id '{}' (material '{}'): showing paper", itemId, material);
+			return new ItemStack(Items.PAPER);
 		});
 	}
 }

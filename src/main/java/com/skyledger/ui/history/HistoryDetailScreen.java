@@ -2,9 +2,8 @@ package com.skyledger.ui.history;
 
 import com.skyledger.common.CoinFormat;
 import com.skyledger.history.GoalRecord;
-import com.skyledger.ui.UiText;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -12,10 +11,11 @@ import java.util.List;
 import java.util.Locale;
 
 /** One completed goal as it was recorded: dates, days taken, total, and every line with its price at that time. */
-public final class HistoryDetailScreen extends Screen {
+public final class HistoryDetailScreen extends ThemedScreen {
 
-	private static final int ROW_HEIGHT = 18;
-	private static final int FIRST_ROW_Y = 76;
+	private static final int MAX_PANEL_WIDTH = 440;
+	private static final int ROW_HEIGHT = 22;
+	private static final int FIRST_ROW_Y = 88;
 	private static final int FOOTER_HEIGHT = 56;
 
 	private final Screen parent;
@@ -30,72 +30,71 @@ public final class HistoryDetailScreen extends Screen {
 
 	@Override
 	protected void init() {
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
-		int perPage = perPage();
-		int pageCount = Math.max(1, (record.getItems().size() + perPage - 1) / perPage);
-		page = Math.max(0, Math.min(page, pageCount - 1));
-		int footerY = this.height - 28;
-		int pagerY = footerY - 24;
-		Button previous = Button.builder(Component.literal("<"), clicked -> changePage(-1)).bounds(x, pagerY, 20, 20).build();
-		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> changePage(1)).bounds(x + panelWidth - 20, pagerY, 20, 20).build();
-		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(this.width / 2 - 50, footerY, 100, 20).build());
-	}
-
-	private int perPage() {
-		return Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
-	}
-
-	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, record.getName(), this.width - 20), center, 12, UiText.WHITE);
-		String dates = Component.translatable("skyledger.history.dates", record.getCreatedOn().toString(),
-				record.getCompletedOn().toString(), HistoryScreen.days(record.getDaysTaken())).getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, dates, this.width - 20), center, 28, UiText.GREY);
-		String total = Component.translatable("skyledger.history.total", CoinFormat.format(record.getTotalCoins()),
-				record.getUnpricedItems() > 0 ? "+" : "").getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, total, this.width - 20), center, 40, UiText.WHITE);
-		if (record.getUnpricedItems() > 0) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font,
-					Component.translatable("skyledger.history.unpriced.goal", record.getUnpricedItems()).getString(), this.width - 20),
-					center, 52, UiText.YELLOW);
+		beginWideLayout();
+		header(record.getName());
+		int gap = 4;
+		int cardWidth = (panelWidth - 2 * gap) / 3;
+		boolean unpriced = record.getUnpricedItems() > 0;
+		String[] labels = {"skyledger.history.detail.completed", "skyledger.history.detail.days", "skyledger.history.detail.total"};
+		String[] values = {record.getCompletedOn().toString(), Long.toString(record.getDaysTaken()),
+				CoinFormat.compact(record.getTotalCoins()) + (unpriced ? "+" : "")};
+		for (int i = 0; i < 3; i++) {
+			int x = panelX + i * (cardWidth + gap);
+			panel(x, 24, cardWidth, 28, Theme.CARD, Theme.BORDER);
+			text(x + 6, 29, Component.translatable(labels[i]).getString(), Theme.MUTED, cardWidth - 12);
+			text(x + 6, 40, values[i], i == 2 && unpriced ? Theme.WARNING : Theme.TEXT, cardWidth - 12);
 		}
-		UiText.centered(graphics, this.font, Component.translatable("skyledger.history.snapshot").getString(), center, 64, UiText.GREY);
+		String started = Component.translatable("skyledger.history.detail.started", record.getCreatedOn().toString()).getString();
+		text(panelX, 58, started, Theme.MUTED, panelWidth);
+		if (unpriced) {
+			text(panelX, 70, Component.translatable("skyledger.history.unpriced.goal", record.getUnpricedItems()).getString(), Theme.WARNING, panelWidth);
+		} else {
+			text(panelX, 70, Component.translatable("skyledger.history.snapshot").getString(), Theme.MUTED, panelWidth);
+		}
 
 		List<GoalRecord.Line> lines = record.getItems();
-		int perPage = perPage();
+		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
+		int pageCount = pageCount(lines.size(), perPage);
+		page = Math.max(0, Math.min(page, pageCount - 1));
 		int from = page * perPage;
 		int to = Math.min(lines.size(), from + perPage);
 		int y = FIRST_ROW_Y;
 		for (int i = from; i < to; i++) {
 			GoalRecord.Line line = lines.get(i);
-			String text = line.getQuantity() + "x " + line.getName();
-			int color = UiText.WHITE;
+			if (i % 2 == 0) {
+				fill(panelX, y - 1, panelX + panelWidth, y + ROW_HEIGHT - 1, Theme.CARD);
+			}
+			String left = line.getQuantity() + "x " + line.getName();
+			String right;
+			String second;
+			int rightColor = Theme.TEXT;
 			if (line.getUnitCoins() == null) {
-				text += " = " + Component.translatable("skyledger.history.noprice").getString();
-				color = UiText.RED;
+				right = Component.translatable("skyledger.history.noprice").getString();
+				second = "";
+				rightColor = Theme.WARNING;
 			} else {
-				text += " @ " + CoinFormat.format(line.getUnitCoins()) + " = " + CoinFormat.format(line.getLineCoins());
+				boolean old = "STALE".equals(line.getPriceState());
+				right = CoinFormat.compact(line.getLineCoins()) + (old ? " *" : "");
+				second = Component.translatable("skyledger.history.each", CoinFormat.compact(line.getUnitCoins())).getString();
 				if (line.getPriceMethod() != null) {
-					text += " (" + line.getPriceMethod().toLowerCase(Locale.ROOT).replace('_', ' ') + ")";
+					second += " | " + line.getPriceMethod().toLowerCase(Locale.ROOT).replace('_', ' ');
 				}
-				if ("STALE".equals(line.getPriceState())) {
-					text += " " + Component.translatable("skyledger.history.oldprice").getString();
-					color = UiText.YELLOW;
+				if (old) {
+					second += " | " + Component.translatable("skyledger.history.oldprice").getString();
+					rightColor = Theme.WARNING;
 				}
 			}
-			UiText.left(graphics, this.font, UiText.truncate(this.font, text, panelWidth), x, y + 1, color);
+			text(panelX + 6, y + 1, left, Theme.TEXT, panelWidth - 24 - this.font.width(right));
+			textRight(panelX + panelWidth - 6, y + 1, right, rightColor);
+			if (!second.isEmpty()) {
+				text(panelX + 6, y + 11, second, Theme.MUTED, panelWidth - 12);
+			}
 			y += ROW_HEIGHT;
 		}
+
+		int rowA = this.height - 48;
+		pager(rowA, page, pageCount, this::changePage);
+		addButton(Component.translatable("skyledger.common.back"), panelX, this.height - 26, panelWidth, 18, Style.NORMAL, this::onClose);
 	}
 
 	@Override

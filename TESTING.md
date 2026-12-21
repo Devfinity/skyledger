@@ -21,6 +21,22 @@ A feature is never called complete on level 1 alone.
 
 ---
 
+# Phase 7 — Dashboard: check these in game
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Main menu > Dashboard with no data | Dark screen, 5 tabs, zero stats, "No open list with items yet", "No completed goals yet" |
+| 2 | Make 2 lists with linked items, tick some | Overview: remaining cost, open lists, progress bar; Next milestone card shows the list with the highest share done and its most expensive missing items |
+| 3 | Press **Open** on the milestone card, then Back | The list opens; Back returns to the dashboard |
+| 4 | Goals tab | One card per open list with bar, percent, items and coins left; Open works; with many lists the `<` `>` pager appears |
+| 5 | Market tab | Bazaar items show Buy now and Sell now; an auction item shows Low BIN and `-` for the others; an item without a price is terracotta "no price"; the summary line counts match |
+| 6 | Add a typed item that is not linked | It counts as "no price", a `+` appears after totals, nothing is added as 0 |
+| 7 | Quests tab > **Promote** | The real promote screen opens; after promoting you are back on the dashboard and the quest is gone |
+| 8 | **Refresh prices** | A message appears at the bottom (started / too soon / ...); the header status shows "Updating" then the last update time |
+| 9 | Complete a list, open Dashboard > History | Congratulations screen first; the goal is under History with date, days and item count |
+| 10 | Change GUI scale (Options > Video > GUI Scale 2, 3, 4) and reopen | Nothing overlaps; text is cut with "..." instead of running into buttons |
+| 11 | Switch tabs quickly, press Esc | Esc returns to the main menu |
+Unit tests: `DashboardServiceTest` (11), `CoinFormatTest` (3). My sandbox also ran a layout check of every tab at 5 window sizes (960x540 down to 427x240) against my own stubs with a fixed 6 px per character font: no button overlaps, no text under a button, no text off screen. The real font and real rendering are not tested.
+
 # Phase 6 — Goal history
 
 ## A. Add the files
@@ -312,3 +328,34 @@ Result in my sandbox (JDK 21, Gson 2.13.1, stand-in test runner, not Gradle): 10
 - **Sidequests (Phase 4, now implemented, see section E above).**
 - **Recipes (Phase 5):** output `count` divides the cost correctly; ingredients are aggregated without double counting; cycles terminate; a missing recipe returns "unavailable"; a missing price propagates as UNAVAILABLE.
 - **History (Phase 6):** days taken uses calendar dates (created late on day 1, completed early on day 2 is 1 day; same day is 0); a time-zone change does not alter stored dates; recording the same goal twice stores one record; price snapshots do not change when current prices change; deleting an unfinished list records nothing.
+
+# Phase 7 revision 2 — in-game checks
+1. Press **K**: the dashboard opens first (no menu). Type `/skyledger`: same.
+2. The three buttons (Priority Lists, Sidequests, Goal History) open their screens; Back returns to the dashboard. There is no other way to them.
+3. Delete list, Delete sidequest, the X on items, Clear history and the confirm button of their dialogs are **red**; Add/Save/Complete are green.
+4. Hover changes a button's colour; greyed buttons look dim and do not click. Tab/Enter still work.
+5. Try GUI scale 2, 3 and 4: nothing overlaps or leaves the screen. The crafting-table icon still appears on craftable items.
+6. If button faces look wrong or missing, tell me what you see (draw order is unverified).
+
+# Phase 7 revision 3 — theme checks
+1. Press K: the game world is visible behind the dashboard, which looks dusty rose on dark ash, not green.
+2. Open a list with several items: it should feel calm; the X buttons are dark red until hovered; ticked boxes are sage.
+3. Warnings (stale or missing price) are gold; errors and Delete are red; completed goals are sage.
+4. Text readable at GUI scale 2, 3, 4. Tell me if the background is too dark/too light (I can change the transparency) and what is still hard to read.
+
+# Phase 7 revision 4 — layout and icon checks
+1. Dashboard and Lists fill most of the window width at GUI scale 2 and 3; nothing is cut off at scale 4.
+2. Open a list: rows are roomier, long names are not cut, Edit/X scale with the width.
+3. New sidequest / New list / Add item forms sit in the middle of the screen, not at the top; resize the window and they stay centred.
+4. Icons: vanilla items show their own icon; note which items still show paper, then search `latest.log` for `No vanilla icon for item id` and send me the lines.
+
+# Phase 8 preparation — the jar and the FurfSky test
+**Getting a jar you can use without the source code**
+1. In the project folder run `./gradlew build`.
+2. Take `build/libs/skyledger-<version>.jar` (ignore `...-sources.jar`) and copy it into `.minecraft/mods` of a normal Fabric 26.2 profile, next to Fabric API. Start the game and press K.
+3. Check `latest.log` shows SkyLedger starting without errors. Tell me if the jar is missing or has a different name; I have not seen your `build.gradle` output.
+**FurfSky test (optional, only after the jar works on its own)**
+1. Add the Catharsis mod (26.2 version from Modrinth; it needs Fabric Language Kotlin) and the FurfSky Reborn pack for 26.x; enable the pack.
+2. Open a list with linked plain items (for example Hyperion, Terminator). Do the icons show FurfSky textures? Compare with the pack disabled.
+3. In the game run `/catharsis dev hand_id` with an item in hand to see what id Catharsis resolves; tell me what it shows.
+4. If nothing changes, set `skyblockIconData` to `false` in `config/skyledger/config.json` to compare, and send me the log lines containing `No vanilla icon` and the Catharsis answer.

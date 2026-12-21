@@ -1,6 +1,53 @@
 # CHANGELOG.md — SkyLedger
 
-## Phase 6 revision 1 (your Phase 6 feedback)
+## FurfSky Reborn support, delivered ahead of Phase 8 (your 2026-12-21 request; Phase 7 approved the same day)
+- **What it does:** icons SkyLedger draws for linked items now carry the SkyBlock id as item custom data (`id`), the place where Hypixel stores it. The Catharsis mod, which FurfSky Reborn needs on 26.x, recognises SkyBlock items that way, so with Catharsis and FurfSky installed the icons may show the pack's texture. Without them nothing changes: the icon is the plain vanilla item.
+- **No dependency:** SkyLedger does not reference or require Catharsis or FurfSky and bundles no textures. `fabric.mod.json` only gains `suggests: catharsis` (a hint, not a requirement).
+- **Switch:** `config.json` setting `skyblockIconData` (default `true`). Set `false` and restart to get plain stacks again.
+- **Covers plain items only.** Pets, enchanted books, runes and potions use extra data (for example the pet type) that SkyLedger does not store, so packs will not restyle those; they keep the vanilla icon.
+- **Unverified (to be tested in Phase 8):** the 26.2 names `DataComponents.CUSTOM_DATA`, `CustomData.of`, `CompoundTag#putString`; and whether Catharsis reads `custom_data.id` on a stack that a mod draws in its own screen. Catharsis's documentation does not state which data key it reads; this is the standard Hypixel location, not a confirmed fact. If the pack does not apply, the icons are simply vanilla.
+- Tests: 197 of 197 in my sandbox (3 new for the config setting). The new class compiles against my stubs only.
+- **The jar:** I cannot build it (no Gradle, Fabric or Minecraft files in my sandbox). Your `./gradlew build` already produces it: `build/libs/skyledger-<version>.jar` (not the `-sources` one). That single file goes in the mods folder; it needs Fabric API next to it. See TESTING.md, "Phase 8 preparation".
+
+## Phase 7 revision 4 — layout and icons (your 2026-12-21 layout feedback; delivered, awaiting your build and test)
+- **Wide, responsive screens:** dashboard, Priority Lists, Sidequests, Goal History, the list/sidequest detail screens, goal history detail and recipe breakdown now use about **86% of the window width** (`LayoutMath.wideWidth`: at least 360, at most 1000, always inside the window). Cards, names and prices expand with it; at 960 wide the column is 826, at 427 wide it is 366.
+- **More breathing room:** wider gaps between stat cards and nav/tab buttons, more space between dashboard sections, item rows are 30 high (was 24) with the name on the first line and the price on the second, Edit and X buttons grow on wide screens (Edit 54, X 24).
+- **Forms centred:** the text form (new list, rename, new sidequest...) is centred horizontally and vertically in the window; the item form (name, quantity, suggestions, hint, buttons) is one framed block centred in the window; confirmation and congratulations screens were already centred. Small forms stay at a sensible width (340 and 380), not full screen.
+- **Item icons (see the investigation in PROJECT_STATE.md):** icons now try the Hypixel material first, then the SkyBlock id as a vanilla item name (DIAMOND, COBBLESTONE...), and only then paper. Every item that still gets paper is written once to the game log: `No vanilla icon for item id '...' (material '...'): showing paper`. Three missing legacy horse-armour names were added.
+- **Not done on purpose:** custom SkyBlock textures (FurfSky) and player-head skins; no dependency added (options in PROJECT_STATE.md).
+- Tests: 194 of 194 in my sandbox (was 182): `IconNamesTest` (6) and `LayoutMathTest` (6) are new. Layout checker against my stubs: 17 screens, 5 window sizes, 0 overlaps; content width 85-86% on Lists and list detail; forms centred.
+
+## Phase 7 revision 3 — Obsidian & Dusty Rose theme (your 2026-12-21 theme file; delivered, awaiting your build and test)
+- **New palette** from your file: obsidian/ash/graphite/charcoal surfaces, warm ivory text, muted stone secondary text, **dusty rose** as the interface identity (progress bars, selected tab, primary buttons, headings). The old green and olive/teal accents are gone.
+- **Status colours kept apart from the rose:** sage = success and completed goals; antique gold = warnings, stale and missing prices; muted red = errors and destructive actions only.
+- **Translucent screens:** the full-screen layer, the centre column and the cards are semi-transparent, so the world is visible behind every screen (like Firmament). Button faces stay opaque so they read clearly.
+- **Calmer lists:** card borders are subtle; the per-row X is a dark red that only brightens on hover (the solid red stays on Delete list, Delete sidequest and Clear history); ticked check boxes are sage; primary buttons are a deep rose that lightens on hover.
+- Text colours follow your contrast rules (ivory, not white; stone, not dark grey). The font itself is unchanged: Minecraft's default font is used because I have not verified any way to change it in 26.2.
+- Not verified in the real game: how the translucent layers look over the game, and whether Minecraft's own background blur is also drawn behind (that would make it darker than intended; tell me and I will change the alpha). Sandbox: compiles against my stubs; layout checker 0 issues; no logic changed (182 tests as before).
+
+## Phase 7 revision 2 (your 2026-12-21 feedback; delivered, awaiting your build and test)
+- **The dashboard is now the first screen**: the K key and `/skyledger` both open it. The main menu is removed.
+- **Priority Lists, Sidequests and Goal History** are three buttons at the top of the dashboard and are reachable only from there. Back returns to the dashboard.
+- **Button colours:** buttons now have themed faces: grey-green normal, forest-green for main actions (New list, Add item, Save, Complete, Open nav), and **red for destructive ones: Delete list, Delete sidequest, the X on an item, Clear history, and the confirm button of delete dialogs**. Buttons are still normal Minecraft buttons underneath (clicks, keyboard, Tab keep working); the themed face is painted on top.
+- **Restyled to match the dashboard:** Priority Lists, Sidequests, Goal History and their detail screens (stat cards, cards with progress bar and accent stripe, entry rows as cards), item form, text forms, confirm dialogs, promote screen, recipe breakdown, congratulations screen.
+- Not verified: the painted button faces depend on draw order in the real game, and `fill` was taken from Fabric's docs, not compiled. If faces do not show, only looks are affected, not function.
+- Tests: 182 of 182 in my sandbox (no logic changed). Layout checker against my own Minecraft stubs: 17 screens at 5 window sizes (960x540 to 427x240), 0 overlaps or off-screen buttons/text (text boxes are not checked by it).
+
+## Phase 7 — Dashboard (delivered, awaiting your build and test; redesigned after your design brief)
+- **Dashboard** (main menu) is now a dark-theme command centre with five tabs: **Overview, Goals, Market, Quests, History**. Colours follow your brief (warm charcoal backgrounds, off-white text, forest-green accent for progress and completion, terracotta for warnings, teal for market numbers, olive for sidequests, sage for history; no blue, violet or indigo).
+- **Overview:** four stat cards (remaining cost, open lists, sidequests, completed goals), overall item progress bar, a prominent **Next milestone** card (the open list that is furthest along: percent done, items done/total, coins left, its most expensive missing items, "+ N more", an **Open** button) and the most recently completed goals.
+- **Goals:** every open list with a progress bar, percent, items done/total, coins left and an **Open** button.
+- **Market:** every item still needed by an open list or sidequest, with Bazaar **Buy now** and **Sell now** prices and **Low BIN**. A price kind that does not exist for an item shows `-` (never 0). `*` marks a stale price, terracotta "no price" marks an unavailable one. A summary line counts tracked, stale and unpriced items. There is no price chart: the mod stores no price history, so a chart would be invented.
+- **Quests:** every open sidequest with item count and cost, an **Open** button and a **Promote** button (opens the real promote screen, then returns to the dashboard).
+- **History:** totals, the 5 most recent goals (completion date, days, item count, total as recorded) and a **Full history** button.
+- **Refresh prices** (bottom left) asks for fresh prices for lists and sidequests together. The price status (updating, error, last update) is drawn live in the header with a coloured dot.
+- Empty states for every tab; long text is cut with "..."; lists are paged to fit the window height; the layout adapts to the window size.
+- Numbers use a short form in tight places (`16.2M`, `12.5K`). A trailing `+` means some items have no price, so the real total is higher.
+- Congratulations screen after completing a goal (from the earlier Phase 7 delivery) is unchanged.
+- Not done: the website references (Linear, Stripe, PostHog, Notion, Vercel) could not be opened from my sandbox, so the design follows the principles in your brief, not the pages themselves. Buttons are normal Minecraft buttons (the only button type verified for this version); the texture overhaul can restyle them.
+- Tests: 182 in my sandbox (was 168 before Phase 7): `DashboardServiceTest` (11) and `CoinFormatTest` (3) are new.
+
+## Phase 6 revision 1 (your Phase 6 feedback; approved)
 - **A completed priority list now disappears from Lists** and exists only in Goal History, like a promoted sidequest. You said "same as the sidequest", so a completed **sidequest** also disappears (before, it stayed with `[done]`). The history record is saved first; if recording fails, the goal stays active and nothing is lost. After completing, the screen returns to the lists/sidequests screen.
 - Completed lists/sidequests that older versions left in `lists.json` / `sidequests.json` are removed when loaded. They are **not** added to history (as you said, no backfill).
 - **Clear history** button on the Goal History screen, with a confirmation ("cannot be undone"). It is the only way a record is removed. Disabled when the history is empty or read-only.

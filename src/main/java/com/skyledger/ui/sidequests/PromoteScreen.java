@@ -6,6 +6,8 @@ import com.skyledger.sidequests.SidequestException;
 import com.skyledger.sidequests.SidequestService;
 import com.skyledger.ui.ConfirmDialogScreen;
 import com.skyledger.ui.FormScreen;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.UiText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -20,7 +22,7 @@ import java.util.function.Supplier;
  * Promoting a sidequest: the player chooses between a new priority list (which keeps the sidequest's creation date)
  * and merging the items into one of the open lists (which keeps its own date).
  */
-public final class PromoteScreen extends Screen {
+public final class PromoteScreen extends ThemedScreen {
 
 	private static final int ROW_HEIGHT = 24;
 	private static final int FIRST_ROW_Y = 92;
@@ -53,15 +55,23 @@ public final class PromoteScreen extends Screen {
 			return;
 		}
 		Sidequest quest = found.get();
-		int panelWidth = Math.min(300, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginLayout(300);
+		header(this.title.getString());
+		int x = panelX;
+		String intro = Component.translatable("skyledger.sidequests.promote.intro", quest.getName(), quest.getEntries().size()).getString();
+		text(x, 28, UiText.truncate(this.font, intro, panelWidth), Theme.MUTED, panelWidth);
 
 		Button newList = Button.builder(Component.translatable("skyledger.sidequests.promote.new"), clicked -> openNewListForm(quest))
 				.bounds(x, 44, panelWidth, 20).build();
 		newList.active = !sidequests.isListsReadOnly();
-		this.addRenderableWidget(newList);
+		addButton(newList, Style.PRIMARY);
 
 		List<PriorityList> targets = sidequests.mergeTargets();
+		String mergeLine = targets.isEmpty()
+				? Component.translatable("skyledger.sidequests.promote.no_lists").getString()
+				: Component.translatable("skyledger.sidequests.promote.merge").getString();
+		text(x, 78, UiText.truncate(this.font, mergeLine, panelWidth), Theme.TEXT, panelWidth);
+
 		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT - 24) / ROW_HEIGHT);
 		int pageCount = Math.max(1, (targets.size() + perPage - 1) / perPage);
 		page = Math.max(0, Math.min(page, pageCount - 1));
@@ -74,41 +84,20 @@ public final class PromoteScreen extends Screen {
 			Button row = Button.builder(Component.literal(label), clicked -> confirmMerge(quest, list))
 					.bounds(x, y, panelWidth, 20).build();
 			row.active = !sidequests.isListsReadOnly();
-			this.addRenderableWidget(row);
+			addButton(row, Style.NORMAL);
 			y += ROW_HEIGHT;
 		}
 
-		int footerY = this.height - 28;
-		int pagerY = footerY - 24;
-		Button previous = Button.builder(Component.literal("<"), clicked -> changePage(-1))
-				.bounds(x, pagerY, 20, 20).build();
-		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> changePage(1))
-				.bounds(x + panelWidth - 20, pagerY, 20, 20).build();
-		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(this.width / 2 - 50, footerY, 100, 20).build());
+		int footerY = this.height - 26;
+		pager(footerY - 24, page, pageCount, this::changePage);
+		addButton(Component.translatable("skyledger.common.back"), this.width / 2 - 50, footerY, 100, 18, Style.NORMAL, this::onClose);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		Optional<Sidequest> found = sidequests.find(questId);
-		UiText.centered(graphics, this.font, this.title.getString(), center, 10, UiText.WHITE);
-		if (found.isPresent()) {
-			String line = Component.translatable("skyledger.sidequests.promote.intro", found.get().getName(), found.get().getEntries().size()).getString();
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, line, this.width - 20), center, 26, UiText.GREY);
-		}
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (!error.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, 68, UiText.RED);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), this.width / 2, 68, Theme.ERROR);
 		}
-		String mergeLine = sidequests.mergeTargets().isEmpty()
-				? Component.translatable("skyledger.sidequests.promote.no_lists").getString()
-				: Component.translatable("skyledger.sidequests.promote.merge").getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, mergeLine, this.width - 20), center, 78, UiText.WHITE);
 	}
 
 	@Override

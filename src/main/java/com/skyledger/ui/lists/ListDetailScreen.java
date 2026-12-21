@@ -9,6 +9,8 @@ import com.skyledger.lists.ListException;
 import com.skyledger.lists.ListService;
 import com.skyledger.lists.PriorityList;
 import com.skyledger.ui.ConfirmDialogScreen;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.FormScreen;
 import com.skyledger.recipes.RecipeService;
 import com.skyledger.ui.recipes.RecipeBreakdownScreen;
@@ -31,10 +33,10 @@ import java.util.Optional;
  * <p>The list is looked up by id every time the screen is built, so the screen always shows the
  * current state. A completed list is shown locked: no checking, adding, editing or removing.
  */
-public final class ListDetailScreen extends Screen {
+public final class ListDetailScreen extends ThemedScreen {
 
-	private static final int ROW_HEIGHT = 24;
-	private static final int FIRST_ROW_Y = 66;
+	private static final int ROW_HEIGHT = 30;
+	private static final int FIRST_ROW_Y = 72;
 	private static final int FOOTER_HEIGHT = 80;
 
 	/** A message shown under the title. */
@@ -42,7 +44,7 @@ public final class ListDetailScreen extends Screen {
 	}
 
 	/** What is drawn next to a row's buttons. The price line is worked out every frame so it follows live price updates. */
-	private record RowText(ListEntry entry, String name, int textWidth, int y, int textX, int tableX, Button table) {
+	private record RowText(ListEntry entry, String name, int textWidth, int y, int textX, int iconX, int tableX, Button table) {
 	}
 
 	private final Screen parent;
@@ -83,9 +85,29 @@ public final class ListDetailScreen extends Screen {
 		PriorityList list = found.get();
 		boolean locked = list.isCompleted() || lists.isReadOnly();
 
-		int panelWidth = Math.min(360, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginWideLayout();
+		header(list.getName());
+		int x = panelX;
 		List<ListEntry> entries = list.getEntries();
+
+		CostSummary summary = lists.summarize(list);
+		String line;
+		if (list.isCompleted()) {
+			line = Component.translatable("skyledger.lists.completed", list.getCompletedOn() == null ? "?" : list.getCompletedOn().toString()).getString();
+		} else {
+			line = Component.translatable("skyledger.lists.detail.summary",
+					summary.completedEntries(), summary.totalEntries(), CoinFormat.format(summary.remainingCoins())).getString();
+		}
+		text(x, 22, line, list.isCompleted() ? Theme.SUCCESS : Theme.TEXT, panelWidth);
+		double fraction = summary.totalEntries() == 0 ? 0 : (double) summary.completedEntries() / summary.totalEntries();
+		bar(x, 33, panelWidth, 4, fraction, Theme.ACCENT);
+		String notes = ListsScreen.summaryNotes(summary);
+		if (!notes.isEmpty()) {
+			text(x, 40, notes, Theme.WARNING, panelWidth);
+		}
+		if (list.isCompleted()) {
+			text(x, 49, Component.translatable("skyledger.lists.locked").getString(), Theme.MUTED, panelWidth);
+		}
 
 		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
 		int pageCount = Math.max(1, (entries.size() + perPage - 1) / perPage);
@@ -96,137 +118,95 @@ public final class ListDetailScreen extends Screen {
 		int y = FIRST_ROW_Y;
 		for (int i = from; i < to; i++) {
 			ListEntry entry = entries.get(i);
+			panel(x, y - 2, panelWidth, 28, Theme.CARD, entry.isCompleted() ? Theme.SUCCESS : Theme.BORDER);
 			addEntryRow(list, entry, x, panelWidth, y, locked);
 			y += ROW_HEIGHT;
 		}
+		if (entries.isEmpty()) {
+			emptyState(FIRST_ROW_Y, Component.translatable("skyledger.lists.detail.empty").getString());
+		}
 
-		int footerTop = this.height - 76;
-		Button previous = Button.builder(Component.literal("<"), clicked -> goToPage(page - 1))
-				.bounds(x, footerTop, 20, 20).build();
-		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> goToPage(page + 1))
-				.bounds(x + panelWidth - 20, footerTop, 20, 20).build();
-		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
+		pager(this.height - 72, page, pageCount, this::changePage);
 
-		int half = Math.min(150, (panelWidth - 4) / 2);
-		int left = this.width / 2 - half - 2;
-		int right = this.width / 2 + 2;
-		int row1 = this.height - 52;
-		int row2 = this.height - 28;
+		int half = Math.min(150, (panelWidth - 6) / 2);
+		int left = this.width / 2 - half - 3;
+		int right = this.width / 2 + 3;
+		int row1 = this.height - 48;
+		int row2 = this.height - 26;
 
-		Button add = Button.builder(Component.translatable("skyledger.lists.add"), clicked -> openAddForm())
-				.bounds(left, row1, half, 20).build();
+		Button add = addButton(Component.translatable("skyledger.lists.add"), left, row1, half, 18, Style.PRIMARY, this::openAddForm);
 		add.active = !locked;
-		this.addRenderableWidget(add);
-		Button rename = Button.builder(Component.translatable("skyledger.lists.rename"), clicked -> openRenameForm(list))
-				.bounds(right, row1, half, 20).build();
+		Button rename = addButton(Component.translatable("skyledger.lists.rename"), right, row1, half, 18, Style.NORMAL, () -> openRenameForm(list));
 		rename.active = !locked;
-		this.addRenderableWidget(rename);
-
-		Button delete = Button.builder(Component.translatable("skyledger.lists.delete"), clicked -> confirmDeleteList(list))
-				.bounds(left, row2, half, 20).build();
+		Button delete = addButton(Component.translatable("skyledger.lists.delete"), left, row2, half, 18, Style.DANGER, () -> confirmDeleteList(list));
 		delete.active = !lists.isReadOnly();
-		this.addRenderableWidget(delete);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(right, row2, half, 20).build());
+		addButton(Component.translatable("skyledger.common.back"), right, row2, half, 18, Style.NORMAL, this::onClose);
 	}
 
 	private void addEntryRow(PriorityList list, ListEntry entry, int x, int panelWidth, int y, boolean locked) {
-		Button toggle = Button.builder(Component.literal(entry.isCompleted() ? "[x]" : "[ ]"), clicked -> onToggle(entry))
-				.bounds(x, y, 24, 20).build();
+		Button toggle = addButton(Component.literal(entry.isCompleted() ? "[x]" : "[ ]"), x + 3, y + 2, 24, 20,
+				entry.isCompleted() ? Style.DONE : Style.NORMAL, () -> onToggle(entry));
 		toggle.active = !locked;
-		this.addRenderableWidget(toggle);
 
-		int removeX = x + panelWidth - 20;
-		int editX = removeX - 40;
+		boolean roomy = panelWidth >= 560;
+		int editWidth = roomy ? 54 : 38;
+		int removeWidth = roomy ? 24 : 20;
+		int removeX = x + panelWidth - removeWidth - 3;
+		int editX = removeX - editWidth - 2;
 		int leftmostButton = editX;
-		int slotX = editX - 24;
+		int slotX = editX - 26;
 		int tableX = -1;
 		Button table = null;
 		if (entry.isLinked()) {
 			// The crafting table icon is drawn over this button; it shows the recipe and craft-or-buy.
-			table = Button.builder(Component.empty(), clicked -> openRecipe(entry))
-					.bounds(slotX, y, 20, 20).build();
-			this.addRenderableWidget(table);
+			table = addButton(Component.empty(), slotX, y + 2, 20, 20, Style.NORMAL, () -> openRecipe(entry));
 			tableX = slotX + 2;
 			leftmostButton = slotX;
 		}
-		Button edit = Button.builder(Component.translatable("skyledger.lists.edit"), clicked -> openEditForm(entry))
-				.bounds(editX, y, 38, 20).build();
+		Button edit = addButton(Component.translatable("skyledger.lists.edit"), editX, y + 2, editWidth, 20, Style.NORMAL, () -> openEditForm(entry));
 		edit.active = !locked;
-		this.addRenderableWidget(edit);
-		Button remove = Button.builder(Component.literal("X"), clicked -> onRemove(entry))
-				.bounds(removeX, y, 20, 20).build();
+		Button remove = addButton(Component.literal("X"), removeX, y + 2, removeWidth, 20, Style.DANGER_SOFT, () -> onRemove(entry));
 		remove.active = !locked;
-		this.addRenderableWidget(remove);
 
-		int textX = x + 28 + ItemIcons.SIZE + 4;
+		int iconX = x + 31;
+		int textX = iconX + ItemIcons.SIZE + 4;
 		int textWidth = leftmostButton - textX - 4;
 		String name = UiText.truncate(this.font, entry.getQuantity() + " x " + entry.getName(), textWidth);
-		rowTexts.add(new RowText(entry, name, textWidth, y, textX, tableX, table));
+		rowTexts.add(new RowText(entry, name, textWidth, y, textX, iconX, tableX, table));
 	}
 
+	/** Notices and the per-row text: live, because prices update while the screen is open. */
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		Optional<PriorityList> found = lists.find(listId);
-		if (found.isEmpty()) {
-			return;
-		}
-		PriorityList list = found.get();
-		int panelWidth = Math.min(360, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
-
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, list.getName(), this.width - 20), center, 10, UiText.WHITE);
-
-		CostSummary summary = lists.summarize(list);
-		String line;
-		if (list.isCompleted()) {
-			line = Component.translatable("skyledger.lists.completed", list.getCompletedOn() == null ? "?" : list.getCompletedOn().toString()).getString();
-		} else {
-			line = Component.translatable("skyledger.lists.detail.summary",
-					summary.completedEntries(), summary.totalEntries(), CoinFormat.format(summary.remainingCoins())).getString();
-		}
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, line, this.width - 20), center, 24, list.isCompleted() ? UiText.GREEN : UiText.WHITE);
-
-		String notes = ListsScreen.summaryNotes(summary);
-		if (!notes.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, notes, this.width - 20), center, 36, UiText.YELLOW);
-		}
-		// The price update status is shown on the lists overview only, not inside a list.
-		if (list.isCompleted()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.locked").getString(), center, 48, UiText.GREY);
-		}
-
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Notice shown = currentNotice();
 		if (shown != null) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, shown.text(), this.width - 20), center, list.isCompleted() ? 57 : 48, shown.color());
+			UiText.left(graphics, this.font, UiText.truncate(this.font, shown.text(), panelWidth), panelX, 55, shown.color());
 		}
-
 		Instant now = Instant.now();
 		for (RowText row : rowTexts) {
 			String material = row.entry().isLinked()
 					? catalog.find(row.entry().getItemId()).map(ItemInfo::material).orElse(null)
 					: null;
-			ItemIcons.draw(graphics, material, x + 28, row.y() + 2);
+			ItemIcons.draw(graphics, material, row.entry().isLinked() ? row.entry().getItemId() : null, row.iconX(), row.y() + 4);
 			if (row.table() != null) {
 				// Only items that can be crafted, forged or bought from an NPC get the button.
 				boolean craftable = recipes.isLoaded() && recipes.isObtainable(row.entry().getItemId());
 				row.table().visible = craftable;
 				row.table().active = craftable;
-				if (craftable) {
-					ItemIcons.drawCraftingTable(graphics, row.tableX(), row.y() + 2);
-				}
 			}
-			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 1, UiText.WHITE);
+			UiText.left(graphics, this.font, row.name(), row.textX(), row.y() + 3, row.entry().isCompleted() ? Theme.MUTED : Theme.TEXT);
 			PriceText.Line price = PriceText.entry(lists.priceOf(row.entry()), row.entry().getQuantity(), now);
-			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 11, price.color());
+			UiText.left(graphics, this.font, UiText.truncate(this.font, price.text(), row.textWidth()), row.textX(), row.y() + 14, themed(price.color()));
 		}
-		if (list.getEntries().isEmpty()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.lists.detail.empty").getString(), center, FIRST_ROW_Y + 8, UiText.GREY);
+	}
+
+	/** The crafting table icons go on top of the themed button faces. */
+	@Override
+	protected void extractOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		for (RowText row : rowTexts) {
+			if (row.table() != null && row.table().visible) {
+				ItemIcons.drawCraftingTable(graphics, row.tableX(), row.y() + 4);
+			}
 		}
 	}
 
@@ -240,15 +220,15 @@ public final class ListDetailScreen extends Screen {
 			return notice;
 		}
 		if (lists.isReadOnly()) {
-			return new Notice(Component.translatable("skyledger.lists.readonly").getString(), UiText.RED);
+			return new Notice(Component.translatable("skyledger.lists.readonly").getString(), Theme.ERROR);
 		}
-		return lists.lastSaveError().map(text -> new Notice(text, UiText.RED)).orElse(null);
+		return lists.lastSaveError().map(text -> new Notice(text, Theme.ERROR)).orElse(null);
 	}
 
 	// ---- actions ----
 
-	private void goToPage(int newPage) {
-		this.minecraft.gui.setScreen(refreshed(newPage, null));
+	private void changePage(int delta) {
+		this.minecraft.gui.setScreen(refreshed(page + delta, null));
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
@@ -260,14 +240,14 @@ public final class ListDetailScreen extends Screen {
 		try {
 			change.run();
 		} catch (ListException e) {
-			return refreshed(page, new Notice(e.getMessage(), UiText.RED));
+			return refreshed(page, new Notice(e.getMessage(), Theme.ERROR));
 		}
 		Optional<PriorityList> list = lists.find(listId);
 		if (list.isEmpty()) {
 			// The list was completed: it now lives only in Goal History, so go back to the lists.
-			return parent;
+			return new com.skyledger.ui.CongratsScreen(parent);
 		}
-		return refreshed(page, successText == null ? null : new Notice(successText, UiText.GREEN));
+		return refreshed(page, successText == null ? null : new Notice(successText, Theme.SUCCESS));
 	}
 
 	private void onToggle(ListEntry entry) {
@@ -305,13 +285,14 @@ public final class ListDetailScreen extends Screen {
 				Component.translatable("skyledger.lists.confirm.delete.title"),
 				List.of(list.getName(), Component.translatable("skyledger.lists.confirm.delete.line").getString()),
 				Component.translatable("skyledger.lists.delete"),
+				ThemedScreen.Style.DANGER,
 				refreshed(page, null),
 				() -> {
 					try {
 						lists.deleteList(listId);
 						return parent;
 					} catch (ListException e) {
-						return refreshed(page, new Notice(e.getMessage(), UiText.RED));
+						return refreshed(page, new Notice(e.getMessage(), Theme.ERROR));
 					}
 				}));
 	}

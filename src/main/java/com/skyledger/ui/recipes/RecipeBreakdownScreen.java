@@ -5,6 +5,8 @@ import com.skyledger.pricing.RefreshResult;
 import com.skyledger.recipes.RecipeService;
 import com.skyledger.recipes.RecipeType;
 import com.skyledger.ui.ItemIcons;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.UiText;
 import com.skyledger.ui.lists.PriceText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,11 +20,11 @@ import java.util.List;
 import java.util.Locale;
 
 /** What one item costs to craft: the raw materials, or the crafting steps, with the cheapest recipe chosen by price. */
-public final class RecipeBreakdownScreen extends Screen {
+public final class RecipeBreakdownScreen extends ThemedScreen {
 
 	private static final int ROW_HEIGHT = 18;
-	private static final int FIRST_ROW_Y = 112;
-	private static final int FOOTER_HEIGHT = 54;
+	private static final int FIRST_ROW_Y = 122;
+	private static final int FOOTER_HEIGHT = 58;
 
 	private final Screen parent;
 	private final RecipeService recipes;
@@ -41,7 +43,7 @@ public final class RecipeBreakdownScreen extends Screen {
 	}
 
 	/** One drawn line: icon material, text and colour. */
-	private record Row(String material, String text, int color, int indent) {
+	private record Row(String id, String material, String text, int color, int indent) {
 	}
 
 	private RecipeService.Breakdown breakdown() {
@@ -66,7 +68,7 @@ public final class RecipeBreakdownScreen extends Screen {
 				} else {
 					text.append(" = ").append(Component.translatable("skyledger.recipes.noprice").getString());
 				}
-				rows.add(new Row(recipes.materialOf(step.id()), text.toString(), step.type() == null ? UiText.WHITE : UiText.YELLOW,
+				rows.add(new Row(step.id(), recipes.materialOf(step.id()), text.toString(), step.type() == null ? Theme.TEXT : Theme.WARNING,
 						Math.min(step.depth(), 6) * 8));
 			}
 		} else {
@@ -77,8 +79,8 @@ public final class RecipeBreakdownScreen extends Screen {
 				// The unit price is shown so a wrong material price is easy to spot.
 				String unit = leaf.coins() == null || leaf.amount() <= 0 ? ""
 						: " @ " + CoinFormat.format(leaf.coins() / leaf.amount());
-				rows.add(new Row(recipes.materialOf(leaf.id()), amount(leaf.amount()) + "x " + leaf.name() + unit + " = " + cost,
-						leaf.coins() == null ? UiText.RED : UiText.WHITE, 0));
+				rows.add(new Row(leaf.id(), recipes.materialOf(leaf.id()), amount(leaf.amount()) + "x " + leaf.name() + unit + " = " + cost,
+						leaf.coins() == null ? Theme.WARNING : Theme.TEXT, 0));
 			}
 		}
 		return rows;
@@ -92,62 +94,58 @@ public final class RecipeBreakdownScreen extends Screen {
 	protected void init() {
 		recipes.requestRecipeLoad();
 		recipes.requestPriceRefresh(itemId, false);
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginWideLayout();
+		header(this.title.getString());
+		int x = panelX;
 		RecipeService.Breakdown result = breakdown();
 		List<Row> rows = rows(result);
 		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
 		int pageCount = Math.max(1, (rows.size() + perPage - 1) / perPage);
 		page = Math.max(0, Math.min(page, pageCount - 1));
 
-		int row2 = this.height - 26;
-		int row1 = row2 - 24;
-		Button previous = Button.builder(Component.literal("<"), clicked -> changePage(-1)).bounds(x, row1, 20, 20).build();
+		int row2 = this.height - 30;
+		int row1 = row2 - 22;
+		Button previous = addButton(Component.literal("<"), x, row1, 20, 18, Style.NORMAL, () -> changePage(-1));
 		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> changePage(1)).bounds(x + panelWidth - 20, row1, 20, 20).build();
+		Button next = addButton(Component.literal(">"), x + panelWidth - 20, row1, 20, 18, Style.NORMAL, () -> changePage(1));
 		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
-		Button toggle = Button.builder(Component.translatable(showSteps ? "skyledger.recipes.show.materials" : "skyledger.recipes.show.steps"),
-				clicked -> {
+		Button toggle = addButton(Component.translatable(showSteps ? "skyledger.recipes.show.materials" : "skyledger.recipes.show.steps"),
+				x + 24, row1, panelWidth - 48, 18, Style.NORMAL, () -> {
 					showSteps = !showSteps;
 					page = 0;
 					this.minecraft.gui.setScreen(this);
-				}).bounds(x + 24, row1, panelWidth - 48, 20).build();
+				});
 		toggle.active = result.status() == RecipeService.Status.OK;
-		this.addRenderableWidget(toggle);
 
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.lists.refresh"), clicked -> refresh())
-				.bounds(this.width / 2 - 104, row2, 100, 20).build());
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(this.width / 2 + 4, row2, 100, 20).build());
+		int half = (panelWidth - 6) / 2;
+		addButton(Component.translatable("skyledger.lists.refresh"), x, row2, half, 18, Style.NORMAL, this::refresh);
+		addButton(Component.translatable("skyledger.common.back"), x + half + 6, row2, panelWidth - half - 6, 18, Style.NORMAL, this::onClose);
+		text(x, this.height - 9, Component.translatable("skyledger.recipes.credit").getString(), Theme.DISABLED_TEXT, panelWidth);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		int center = this.width / 2;
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		int dy = 10;
+		int x = panelX;
 		RecipeService.Breakdown result = breakdown();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, Component.translatable("skyledger.recipes.credit").getString(), this.width - 20), center, 1, UiText.GREY);
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, quantity + "x " + result.name(), this.width - 20), center, 12, UiText.WHITE);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, quantity + "x " + result.name(), this.width - 20), center, 12 + dy, Theme.TEXT);
 
 		if (result.status() == RecipeService.Status.NOT_LOADED) {
 			String key = recipes.isDownloading() ? "skyledger.recipes.status.downloading" : "skyledger.recipes.status.none";
-			UiText.centered(graphics, this.font, Component.translatable(key).getString(), center, 40, UiText.YELLOW);
+			UiText.centered(graphics, this.font, Component.translatable(key).getString(), center, 40 + dy, Theme.WARNING);
 			recipes.lastError().ifPresent(error ->
-					UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, 52, UiText.RED));
+					UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, 52 + dy, Theme.ERROR));
 			return;
 		}
 		if (result.status() == RecipeService.Status.NO_RECIPE) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.recipes.norecipe").getString(), center, 40, UiText.YELLOW);
+			UiText.centered(graphics, this.font, Component.translatable("skyledger.recipes.norecipe").getString(), center, 40 + dy, Theme.WARNING);
 			if (result.buyCoins() != null) {
-				UiText.centered(graphics, this.font, Component.translatable("skyledger.recipes.buy", CoinFormat.format(result.buyCoins())).getString(), center, 52, UiText.WHITE);
+				UiText.centered(graphics, this.font, Component.translatable("skyledger.recipes.buy", CoinFormat.format(result.buyCoins())).getString(), center, 52 + dy, Theme.TEXT);
 			}
 			String npcLine = npcLine(result);
 			if (npcLine != null) {
-				UiText.centered(graphics, this.font, UiText.truncate(this.font, npcLine, this.width - 20), center, 64, UiText.GREEN);
+				UiText.centered(graphics, this.font, UiText.truncate(this.font, npcLine, this.width - 20), center, 64 + dy, Theme.SUCCESS);
 			}
 			return;
 		}
@@ -158,19 +156,19 @@ public final class RecipeBreakdownScreen extends Screen {
 		if (result.recipeCount() > 1) {
 			type += " | " + Component.translatable("skyledger.recipes.cheapest", result.recipeCount()).getString();
 		}
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, type, this.width - 20), center, 26, UiText.GREY);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, type, this.width - 20), center, 26 + dy, Theme.MUTED);
 
 		String craft = Component.translatable("skyledger.recipes.craft", CoinFormat.format(result.craftCoins()),
 				result.unpricedLeaves() > 0 ? "+" : "").getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, craft, this.width - 20), center, 38, UiText.WHITE);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, craft, this.width - 20), center, 38 + dy, Theme.TEXT);
 		String buy = result.buyCoins() == null
 				? Component.translatable("skyledger.recipes.buy.none").getString()
 				: Component.translatable("skyledger.recipes.buy", CoinFormat.format(result.buyCoins())).getString();
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, buy, this.width - 20), center, 50, UiText.WHITE);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, buy, this.width - 20), center, 50 + dy, Theme.TEXT);
 
 		// Craft or buy?
 		String verdict = null;
-		int verdictColor = UiText.GREEN;
+		int verdictColor = Theme.SUCCESS;
 		if (result.buyCoins() != null) {
 			double craftCost = result.craftCoins();
 			double buyCost = result.buyCoins();
@@ -179,7 +177,7 @@ public final class RecipeBreakdownScreen extends Screen {
 					verdict = Component.translatable("skyledger.recipes.verdict.buy.atleast").getString();
 				} else {
 					verdict = Component.translatable("skyledger.recipes.verdict.unknown").getString();
-					verdictColor = UiText.YELLOW;
+					verdictColor = Theme.WARNING;
 				}
 			} else if (craftCost < buyCost) {
 				verdict = Component.translatable("skyledger.recipes.verdict.craft", CoinFormat.format(buyCost - craftCost)).getString();
@@ -190,13 +188,13 @@ public final class RecipeBreakdownScreen extends Screen {
 			}
 		} else {
 			verdict = Component.translatable("skyledger.recipes.verdict.nobuy").getString();
-			verdictColor = UiText.YELLOW;
+			verdictColor = Theme.WARNING;
 		}
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, verdict, this.width - 20), center, 62, verdictColor);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, verdict, this.width - 20), center, 62 + dy, verdictColor);
 
 		String npcLine = npcLine(result);
 		if (npcLine != null) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, npcLine, this.width - 20), center, 73, UiText.GREEN);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, npcLine, this.width - 20), center, 73 + dy, Theme.SUCCESS);
 		}
 
 		List<String> notes = new ArrayList<>();
@@ -213,11 +211,11 @@ public final class RecipeBreakdownScreen extends Screen {
 			notes.add(Component.translatable("skyledger.recipes.note.truncated").getString());
 		}
 		if (!notes.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, String.join(" | ", notes), this.width - 20), center, 84, UiText.YELLOW);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, String.join(" | ", notes), this.width - 20), center, 84 + dy, Theme.WARNING);
 		}
 		PriceText.Line status = PriceText.status(recipes.priceStatus(), Instant.now());
 		String statusText = refreshMessage.isEmpty() ? status.text() : refreshMessage;
-		UiText.centered(graphics, this.font, UiText.truncate(this.font, statusText, this.width - 20), center, 95, refreshMessage.isEmpty() ? status.color() : UiText.WHITE);
+		UiText.centered(graphics, this.font, UiText.truncate(this.font, statusText, this.width - 20), center, 95 + dy, refreshMessage.isEmpty() ? themed(status.color()) : Theme.TEXT);
 
 		List<Row> rows = rows(result);
 		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
@@ -226,7 +224,8 @@ public final class RecipeBreakdownScreen extends Screen {
 		int y = FIRST_ROW_Y;
 		for (int i = from; i < to; i++) {
 			Row row = rows.get(i);
-			ItemIcons.draw(graphics, row.material(), x + row.indent(), y - 3);
+			graphics.fill(x, y - 3, x + panelWidth, y + ROW_HEIGHT - 3, (i % 2 == 0) ? Theme.CARD : Theme.SECONDARY);
+			ItemIcons.draw(graphics, row.material(), row.id(), x + row.indent(), y - 3);
 			int textX = x + row.indent() + ItemIcons.SIZE + 4;
 			UiText.left(graphics, this.font, UiText.truncate(this.font, row.text(), panelWidth - row.indent() - ItemIcons.SIZE - 4), textX, y + 1, row.color());
 			y += ROW_HEIGHT;

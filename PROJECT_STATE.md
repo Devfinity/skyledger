@@ -1,7 +1,7 @@
 # PROJECT_STATE.md — SkyLedger
 
 ## Current phase
-**Phase 6 — Goal history: approved by you on 2026-12-20, after revision 1 (below). Revision 1 is delivered and awaits your build and a quick check.** Phase 5 (recipes) was approved by you on 2026-12-20. Phase 7 (dashboard) will not start until you say so.
+**Phase 7 — Dashboard: redesigned to your design brief, delivered, awaiting your build, your test and your approval.** Phase 6 (goal history) was approved by you on 2026-12-20, including revision 1. Phase 8 (final QA) will not start until you say so.
 
 ## Project identity (final)
 SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Java 25, Fabric (client-side).
@@ -32,13 +32,13 @@ SkyLedger, mod id `skyledger`, root package `com.skyledger`, Minecraft 26.2, Jav
   - Auto-completion with confirmation, locked completed lists, `lists.json` persistence through a background writer.
   - Fix for the Phase 1 gap: a quarantined (corrupt) `config.json` is now rewritten with defaults.
 
-## Verification level (Phase 6)
+## Verification level (Phase 7)
 | Level | Status |
 |---|---|
 | Code reviewed (by me) | Yes |
 | Plain-Java classes (`history` package) compiled and tested | Yes, in my sandbox (JDK 21, Gson, a stand-in for JUnit): 164 of 164 test cases pass (156 earlier + 8 new). Not Java 25, not Gradle, not real JUnit. |
 | Screens (`ui.history`) and `SkyLedgerApp` | Type-checked against my own stubs of the Minecraft classes only; they use only calls already used by screens you ran. |
-| Gradle build executed for Phase 6 revision 1 | **No** |
+| Gradle build executed for Phase 7 | **No** |
 | Minecraft launch verified | **No** |
 | Tested by you | **No** |
 
@@ -99,10 +99,26 @@ Built by you with Gradle (`build` and `test` successful on revision 4) and teste
 |---|---|
 | Code reviewed (by me) | Yes |
 | `JsonFileStore` and `SkyLedgerConfig` compiled and exercised | Yes, in my sandbox with JDK 21, Gson 2.13.1 and a minimal stand-in for JUnit: 10 of 10 test cases pass. This is not Java 25, not Gradle and not the real JUnit. |
-| Everything that uses Minecraft or Fabric classes (`SkyLedgerClient`, `SkyLedgerApp`, `MainMenuScreen`, `MenuEntry`) | Compiled as part of your successful build. (Earlier note: not compilable in my sandbox.) My sandbox cannot reach the Fabric, Maven, Gradle or Mojang servers. Class and method names come from Fabric's 26.2 documentation summaries; some import paths were not shown there (see TESTING.md, "Unverified imports"). |
+| Everything that uses Minecraft or Fabric classes (`SkyLedgerClient`, `SkyLedgerApp`, the screens) | Compiled as part of your successful build. (Earlier note: not compilable in my sandbox.) My sandbox cannot reach the Fabric, Maven, Gradle or Mojang servers. Class and method names come from Fabric's 26.2 documentation summaries; some import paths were not shown there (see TESTING.md, "Unverified imports"). |
 | Gradle build (`./gradlew build`) executed | **Yes, by you on 2026-12-17: successful** (after two fixes: Gradle 9.7.0 for Loom 1.18.4, and the `processResources` block). This also compiled every Minecraft/Fabric class. |
 | Minecraft launch verified | **No** |
 | Tested by you | **No** |
+
+## Phase 7 revision 4 — item icon investigation
+How icons are chosen: `ItemIcons` builds a real vanilla `ItemStack` from the **`material` field of Hypixel's item list** (1.8-style names such as `DIAMOND_SWORD`, `SKULL_ITEM`), converted to modern names by `LegacyMaterials`, and draws it with Minecraft's normal item renderer. It is not a placeholder system: vanilla items already render as real vanilla icons. Paper is the last fallback.
+Why paper still appears (from the code; I cannot see your data or run the game, so this is not confirmed on your screen):
+1. **Items without a material:** items first seen in Bazaar or auction answers (enchanted books, runes, pets...) are added to the catalog with no material or a guessed one; before this revision they went straight to paper. Now the SkyBlock id is also tried as a vanilla name.
+2. **Entries never linked to a catalog item:** a typed name that was never linked has no id, so nothing can be identified; paper is the clear fallback.
+3. **Legacy names that do not map by rule:** 1.8 names that changed in the flattening can miss. Hypixel also gives a separate `durability` (damage) value that selects variants (dyes, heads, fish); the catalog does not store it, so those variants cannot be told apart. Not changed: it would change the saved catalog file.
+4. **Player heads:** items made from heads show a plain head, not the SkyBlock skin, because the skin texture is not stored.
+To find the real cause on your machine: open a list with paper icons, then search `latest.log` for `No vanilla icon for item id`. Each line names the item and its material. Send me a few and I can fix the mapping from facts.
+Custom textures (FurfSky Reborn): resource packs change how items look when the game draws a stack that carries the right SkyBlock data (item model or custom data components). SkyLedger builds plain vanilla stacks, so a pack would not change them. Options, none added: (a) leave as is (vanilla look, no dependency); (b) build stacks with the SkyBlock id in custom data so packs that key off it can restyle them; unverified for 26.2 and for FurfSky's Catharsis-based packs, and needs a test with the pack installed; (c) bundle textures: not allowed without licence. I recommend (a) now and (b) only if you want it, as a separate approved step.
+
+## Phase 7 revision 3 (theme)
+Obsidian & Dusty Rose theme with translucent surfaces delivered 2026-12-21, awaiting your test. The font is unchanged.
+
+## Phase 7 revision 2
+Delivered 2026-12-21, awaiting your build and test: dashboard is the entry screen (K and /skyledger), three nav buttons inside it, red delete buttons, all screens restyled via ThemedScreen. Unverified: button-face draw order and `fill` in the real game; real font widths. Phase 8 waits for your approval.
 
 ## Pending
 - Your build and in-game test of Phase 5 (TESTING.md), and your approval before Phase 6. Also re-check that a promoted sidequest disappears (Phase 4 revision 2).
@@ -140,3 +156,14 @@ Built by you with Gradle (`build` and `test` successful on revision 4) and teste
 
 ## Known bugs
 None reported. None can be reported before your first build.
+
+## Known limitations (Phase 7 dashboard)
+- Buttons are vanilla Minecraft buttons; panels, bars and text are themed. The texture overhaul can restyle buttons.
+- No market charts: there is no stored price history.
+- The reference websites could not be opened from my sandbox; the design follows your brief.
+- The dashboard reads its numbers when it opens, on tab or page change and after Refresh prices. Only the price status line in the header is live. After a refresh finishes, switch tab or press Refresh again to see new prices.
+- The theme needs `fill` on the 26.2 drawing class (confirmed in Fabric's 26.2 docs, not compiled by me). If the dark background does not cover the vanilla one in your game, tell me.
+- Layout was checked only against my own stubs with a fixed-width font.
+
+## 2026-12-21: Phase 7 approved
+You approved Phase 7. FurfSky Reborn support (soft, no dependency) was delivered ahead of Phase 8 and is waiting for your test; Phase 8 (final QA, jar, that test) starts when you say so.

@@ -6,6 +6,8 @@ import com.skyledger.history.GoalRecord;
 import com.skyledger.history.HistoryService;
 import com.skyledger.history.HistoryStats;
 import com.skyledger.ui.ConfirmDialogScreen;
+import com.skyledger.ui.Theme;
+import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.UiText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -15,12 +17,14 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 import java.util.Locale;
 
-/** Completed goals, newest first, with a few totals. Records cannot be edited; the only change is Clear history. */
-public final class HistoryScreen extends Screen {
+/** Completed goals, newest first, as cards with a few totals. Records cannot be edited; the only change is Clear history. */
+public final class HistoryScreen extends ThemedScreen {
 
-	private static final int ROW_HEIGHT = 24;
-	private static final int FIRST_ROW_Y = 64;
-	private static final int FOOTER_HEIGHT = 60;
+	private static final int MAX_PANEL_WIDTH = 440;
+	private static final int CARD_HEIGHT = 34;
+	private static final int ROW_GAP = 8;
+	private static final int FIRST_ROW_Y = 72;
+	private static final int FOOTER_HEIGHT = 56;
 
 	private final Screen parent;
 	private final HistoryService history;
@@ -34,14 +38,33 @@ public final class HistoryScreen extends Screen {
 
 	@Override
 	protected void init() {
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginWideLayout();
+		header(this.title.getString());
 		List<GoalRecord> all = history.records();
+		HistoryStats stats = history.stats();
 
-		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / ROW_HEIGHT);
-		int pageCount = Math.max(1, (all.size() + perPage - 1) / perPage);
+		int gap = 4;
+		int cardWidth = (panelWidth - 2 * gap) / 3;
+		String[] labels = {"skyledger.history.stat.goals", "skyledger.history.stat.coins", "skyledger.history.stat.average"};
+		String[] values = {Integer.toString(stats.goals()), CoinFormat.compact(stats.totalCoins()) + (stats.goalsWithUnpriced() > 0 ? "+" : ""),
+				stats.goals() == 0 ? "-" : String.format(Locale.US, "%.1f", stats.averageDays())};
+		for (int i = 0; i < 3; i++) {
+			int x = panelX + i * (cardWidth + gap);
+			panel(x, 24, cardWidth, 28, Theme.CARD, Theme.BORDER);
+			text(x + 6, 29, Component.translatable(labels[i]).getString(), Theme.MUTED, cardWidth - 12);
+			text(x + 6, 40, values[i], i == 0 ? Theme.ACCENT : Theme.TEXT, cardWidth - 12);
+		}
+		if (stats.goals() > 0) {
+			String range = Component.translatable("skyledger.history.range", stats.fastestDays(), stats.slowestDays()).getString();
+			if (stats.goalsWithUnpriced() > 0) {
+				range += " | " + Component.translatable("skyledger.history.unpriced", stats.goalsWithUnpriced()).getString();
+			}
+			text(panelX, 56, range, stats.goalsWithUnpriced() > 0 ? Theme.WARNING : Theme.MUTED, panelWidth);
+		}
+
+		int perPage = Math.max(1, (this.height - FIRST_ROW_Y - FOOTER_HEIGHT) / (CARD_HEIGHT + ROW_GAP));
+		int pageCount = pageCount(all.size(), perPage);
 		page = Math.max(0, Math.min(page, pageCount - 1));
-
 		int from = page * perPage;
 		int to = Math.min(all.size(), from + perPage);
 		int y = FIRST_ROW_Y;
@@ -49,55 +72,44 @@ public final class HistoryScreen extends Screen {
 			GoalRecord record = all.get(i);
 			String kind = Component.translatable(record.getType() == GoalType.SIDEQUEST
 					? "skyledger.history.kind.sidequest" : "skyledger.history.kind.list").getString();
-			String label = record.getName() + " | " + kind + " | " + days(record.getDaysTaken()) + " | "
-					+ CoinFormat.format(record.getTotalCoins()) + (record.getUnpricedItems() > 0 ? "+" : "");
-			label = UiText.truncate(this.font, label, panelWidth - 12);
-			this.addRenderableWidget(Button.builder(Component.literal(label),
-							clicked -> this.minecraft.gui.setScreen(new HistoryDetailScreen(this, record)))
-					.bounds(x, y, panelWidth, 20).build());
-			y += ROW_HEIGHT;
+			panel(panelX, y, panelWidth, CARD_HEIGHT, Theme.CARD, Theme.BORDER);
+			fill(panelX + 1, y + 1, panelX + 3, y + CARD_HEIGHT - 1, record.getType() == GoalType.SIDEQUEST ? Theme.OLIVE : Theme.SAGE);
+			String coins = CoinFormat.compact(record.getTotalCoins()) + (record.getUnpricedItems() > 0 ? "+" : "");
+			int inner = panelWidth - 16 - 50;
+			text(panelX + 8, y + 5, record.getName(), Theme.TEXT, inner - this.font.width(coins) - 8);
+			textRight(panelX + 8 + inner, y + 5, coins, record.getUnpricedItems() > 0 ? Theme.WARNING : Theme.TEXT);
+			String line = kind + " | " + Component.translatable("skyledger.history.completed.on", record.getCompletedOn().toString()).getString()
+					+ " | " + days(record.getDaysTaken());
+			text(panelX + 8, y + 19, line, Theme.MUTED, inner);
+			addButton(Component.translatable("skyledger.dashboard.open"), panelX + panelWidth - 52, y + 9, 46, 16, Style.NORMAL,
+					() -> this.minecraft.gui.setScreen(new HistoryDetailScreen(this, record)));
+			y += CARD_HEIGHT + ROW_GAP;
+		}
+		if (all.isEmpty()) {
+			emptyState(FIRST_ROW_Y, Component.translatable("skyledger.history.none").getString());
 		}
 
-		int footerY = this.height - 28;
-		int pagerY = footerY - 24;
-		Button previous = Button.builder(Component.literal("<"), clicked -> changePage(-1)).bounds(x, pagerY, 20, 20).build();
+		int rowA = this.height - 48;
+		int rowB = this.height - 26;
+		Button previous = addButton(Component.literal("<"), panelX, rowA, 20, 18, Style.NORMAL, () -> changePage(-1));
 		previous.active = page > 0;
-		this.addRenderableWidget(previous);
-		Button next = Button.builder(Component.literal(">"), clicked -> changePage(1)).bounds(x + panelWidth - 20, pagerY, 20, 20).build();
+		Button next = addButton(Component.literal(">"), panelX + panelWidth - 20, rowA, 20, 18, Style.NORMAL, () -> changePage(1));
 		next.active = page < pageCount - 1;
-		this.addRenderableWidget(next);
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.back"), clicked -> this.onClose())
-				.bounds(this.width / 2 - 104, footerY, 100, 20).build());
-		Button clear = Button.builder(Component.translatable("skyledger.history.clear"), clicked -> confirmClear())
-				.bounds(this.width / 2 + 4, footerY, 100, 20).build();
+		String pageLabel = (page + 1) + " / " + pageCount;
+		textRight(panelX + panelWidth / 2 + this.font.width(pageLabel) / 2, rowA + 5, pageLabel, Theme.MUTED);
+
+		int half = (panelWidth - gap) / 2;
+		addButton(Component.translatable("skyledger.common.back"), panelX, rowB, half, 18, Style.NORMAL, this::onClose);
+		Button clear = addButton(Component.translatable("skyledger.history.clear"), panelX + half + gap, rowB, panelWidth - half - gap, 18, Style.DANGER, this::confirmClear);
 		clear.active = !all.isEmpty() && !history.isReadOnly();
-		this.addRenderableWidget(clear);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		UiText.centered(graphics, this.font, this.title.getString(), center, 12, UiText.WHITE);
-		HistoryStats stats = history.stats();
-		if (stats.goals() == 0) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.history.none").getString(), center, FIRST_ROW_Y + 8, UiText.GREY);
-		} else {
-			String line1 = Component.translatable("skyledger.history.summary", stats.goals(), CoinFormat.format(stats.totalCoins())).getString();
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, line1, this.width - 20), center, 28, UiText.WHITE);
-			String line2 = Component.translatable("skyledger.history.days", String.format(Locale.US, "%.1f", stats.averageDays()),
-					stats.fastestDays(), stats.slowestDays()).getString();
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, line2, this.width - 20), center, 40, UiText.GREY);
-			if (stats.goalsWithUnpriced() > 0) {
-				UiText.centered(graphics, this.font, UiText.truncate(this.font,
-						Component.translatable("skyledger.history.unpriced", stats.goalsWithUnpriced()).getString(), this.width - 20),
-						center, 52, UiText.YELLOW);
-			}
-		}
+	protected void extractLive(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (history.isReadOnly()) {
-			UiText.centered(graphics, this.font, Component.translatable("skyledger.history.readonly").getString(), center, this.height - 52, UiText.RED);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, Component.translatable("skyledger.history.readonly").getString(), panelWidth), panelX, this.height - 60, Theme.ERROR);
 		} else if (history.lastSaveError().isPresent()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, history.lastSaveError().get(), this.width - 20), center, this.height - 52, UiText.RED);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, history.lastSaveError().get(), panelWidth), panelX, this.height - 60, Theme.ERROR);
 		}
 	}
 
@@ -116,6 +128,7 @@ public final class HistoryScreen extends Screen {
 				List.of(Component.translatable("skyledger.history.confirm.line1").getString(),
 						Component.translatable("skyledger.history.confirm.line2").getString()),
 				Component.translatable("skyledger.history.clear"),
+				Style.DANGER,
 				this,
 				() -> {
 					try {

@@ -6,11 +6,11 @@ Paths are relative to the repository root.
 
 | File | Purpose | Introduced | Last changed |
 |---|---|---|---|
-| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 6 |
-| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 6 |
-| `FILE_MANIFEST.md` | This file | Phase 0 | Phase 6 |
-| `CHANGELOG.md` | Per-phase changes | Phase 0 | Phase 6 |
-| `TESTING.md` | Build commands, checklists, test plans | Phase 0 | Phase 6 |
+| `ARCHITECTURE.md` | Identity, toolchain, packages, contracts, decisions | Phase 0 | Phase 7 |
+| `PROJECT_STATE.md` | Current phase, verification level, pending items | Phase 0 | Phase 7 |
+| `FILE_MANIFEST.md` | This file | Phase 0 | Phase 7 |
+| `CHANGELOG.md` | Per-phase changes | Phase 0 | Phase 7 |
+| `TESTING.md` | Build commands, checklists, test plans | Phase 0 | Phase 7 |
 
 ## Build and metadata (Phase 1)
 
@@ -31,8 +31,8 @@ Paths are relative to the repository root.
 | `src/main/java/com/skyledger/core/SkyLedgerApp.java` | core | Builds and wires the app (config store, menu) |
 | `src/main/java/com/skyledger/core/SkyLedgerConfig.java` | core | Settings model (`schemaVersion`, `debugLogging`) |
 | `src/main/java/com/skyledger/storage/JsonFileStore.java` | storage | Safe JSON file persistence, no Minecraft imports |
-| `src/main/java/com/skyledger/ui/MenuEntry.java` | ui | One menu button (available or planned) |
-| `src/main/java/com/skyledger/ui/MainMenuScreen.java` | ui | The main menu screen |
+| `src/main/java/com/skyledger/ui/Theme.java` | ui | Obsidian & Dusty Rose colour constants (replaces `ui/dashboard/Theme.java`) |
+| `src/main/java/com/skyledger/ui/ThemedScreen.java` | ui | Base class: dark background, header, pager, button skins |
 | `src/test/java/com/skyledger/storage/JsonFileStoreTest.java` | test | 10 JUnit tests for `JsonFileStore` |
 
 
@@ -96,6 +96,11 @@ Paths are relative to the repository root.
 `<minecraft folder>/config/skyledger/config.json`, `lists.json`, `sidequests.json` (Phase 4), `prices.json` and `items.json`, and their `.bak` and `.corrupt-*` siblings.
 
 
+
+## Phase 7
+
+NEW: `dashboard/Dashboard.java`, `GoalProgress.java`, `QuestProgress.java`, `Milestone.java`, `MilestoneItem.java`, `MarketRow.java`, `RecentGoal.java`, `DashboardService.java`; `ui/dashboard/DashboardScreen.java`, `ui/CongratsScreen.java`; tests `dashboard/DashboardServiceTest.java`, `common/CoinFormatTest.java`.
+MODIFIED: `common/CoinFormat.java` (`compact`), `core/SkyLedgerApp.java` (Dashboard menu entry; `DashboardService` gets the price service), `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestDetailScreen.java` (congratulations screen after completion), `lang/en_us.json`. Nothing deleted.
 
 ## Phase 6 revision 1
 
@@ -162,3 +167,19 @@ Nothing needs deleting. New runtime file: `config/skyledger/sidequests.json`.
 | `src/main/java/com/skyledger/core/SkyLedgerApp.java` | REPLACE | Passes catalog discoveries to the price service |
 | `src/main/resources/assets/skyledger/lang/en_us.json` | REPLACE | Picker keys removed, form keys added |
 | Tests | NEW/REPLACE | `AuctionItemKeysTest`, `ItemNamesTest`, `NbtTestData`, `FakeHttp`, `CatalogServiceTest`, `CachedPriceServiceTest` |
+
+## Phase 7 revision 2
+NEW: `ui/Theme.java`, `ui/ThemedScreen.java`.
+DELETED (delete these by hand, a zip cannot delete): `ui/MenuEntry.java`, `ui/MainMenuScreen.java`, `ui/dashboard/Theme.java`.
+MODIFIED: `core/SkyLedgerApp.java`, `core/SkyLedgerClient.java`, `ui/dashboard/DashboardScreen.java`, `ui/ConfirmDialogScreen.java`, `ui/CongratsScreen.java`, `ui/FormScreen.java`, `ui/ItemFormScreen.java`, `ui/lists/ListsScreen.java`, `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestsScreen.java`, `ui/sidequests/SidequestDetailScreen.java`, `ui/sidequests/PromoteScreen.java`, `ui/history/HistoryScreen.java`, `ui/history/HistoryDetailScreen.java`, `ui/recipes/RecipeBreakdownScreen.java`, `lang/en_us.json`, the five docs.
+
+## Phase 7 revision 3
+MODIFIED only: `ui/Theme.java`, `ui/ThemedScreen.java`, and colour uses in `ui/ConfirmDialogScreen.java`, `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestDetailScreen.java`, `ui/recipes/RecipeBreakdownScreen.java`, and every screen that used the old warning colour; docs. Nothing new, nothing to delete.
+
+## Phase 7 revision 4
+NEW: `common/IconNames.java`, `common/LayoutMath.java`; tests `common/IconNamesTest.java`, `common/LayoutMathTest.java`.
+MODIFIED: `common/LegacyMaterials.java` (3 names), `ui/ItemIcons.java`, `ui/ThemedScreen.java`, `ui/FormScreen.java`, `ui/ItemFormScreen.java`, `ui/dashboard/DashboardScreen.java`, `ui/lists/ListsScreen.java`, `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestsScreen.java`, `ui/sidequests/SidequestDetailScreen.java`, `ui/history/HistoryScreen.java`, `ui/history/HistoryDetailScreen.java`, `ui/recipes/RecipeBreakdownScreen.java`, the five docs. Nothing to delete.
+
+## FurfSky support (ahead of Phase 8)
+NEW: `ui/SkyblockStacks.java`, `core/SkyLedgerConfigTest.java` (tests).
+MODIFIED: `ui/ItemIcons.java`, `core/SkyLedgerConfig.java`, `core/SkyLedgerApp.java` (one line), `src/main/resources/fabric.mod.json` (`suggests`), docs.

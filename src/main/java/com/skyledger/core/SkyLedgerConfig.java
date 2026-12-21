@@ -16,6 +16,8 @@ public final class SkyLedgerConfig {
 	private int schemaVersion = CURRENT_SCHEMA_VERSION;
 	private boolean debugLogging = false;
 	private BazaarMode bazaarMode = BazaarMode.INSTANT_BUY;
+	/** Attach the SkyBlock id to icon stacks so texture packs (Catharsis with FurfSky Reborn) can restyle them. */
+	private boolean skyblockIconData = true;
 
 	public SkyLedgerConfig() {
 	}
@@ -26,6 +28,10 @@ public final class SkyLedgerConfig {
 
 	public boolean isDebugLogging() {
 		return debugLogging;
+	}
+
+	public boolean isSkyblockIconData() {
+		return skyblockIconData;
 	}
 
 	/** The chosen Bazaar price. A missing or unknown value in the file falls back to instant buy. */

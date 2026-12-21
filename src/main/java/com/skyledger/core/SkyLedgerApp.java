@@ -8,8 +8,9 @@ import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.common.CompletionListener;
 import com.skyledger.history.HistoryData;
+import com.skyledger.dashboard.DashboardService;
 import com.skyledger.history.HistoryService;
-import com.skyledger.ui.history.HistoryScreen;
+import com.skyledger.ui.dashboard.DashboardScreen;
 import com.skyledger.lists.ListService;
 import com.skyledger.lists.ListsData;
 import com.skyledger.pricing.BazaarModeSetting;
@@ -24,12 +25,7 @@ import com.skyledger.sidequests.SidequestService;
 import com.skyledger.sidequests.SidequestsData;
 import com.skyledger.storage.AsyncSaver;
 import com.skyledger.storage.JsonFileStore;
-import com.skyledger.ui.MainMenuScreen;
-import com.skyledger.ui.MenuEntry;
-import com.skyledger.ui.lists.ListsScreen;
-import com.skyledger.ui.sidequests.SidequestsScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,7 +33,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.util.List;
+import java.util.function.Function;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -46,7 +42,7 @@ import java.util.concurrent.Executors;
  * receives its dependencies through its constructor (there is no global registry).
  *
  * <p>Phase 3 adds real prices (Bazaar and auction house) and the item catalog; Phase 4 adds sidequests; Phase 6 adds the goal history; Phase 5 adds recipes (reached from the crafting table button on list and sidequest items). Later phases add services here, in
- * dependency order, and add entries to the menu.
+ * dependency order, and the dashboard shows them.
  */
 public final class SkyLedgerApp {
 
@@ -54,11 +50,11 @@ public final class SkyLedgerApp {
 	private static final String USER_AGENT = "SkyLedger-Fabric-Mod/0.1 (client-side)";
 
 	private final SkyLedgerConfig config;
-	private final List<MenuEntry> menuEntries;
+	private final Function<Screen, Screen> dashboardFactory;
 
-	private SkyLedgerApp(SkyLedgerConfig config, List<MenuEntry> menuEntries) {
+	private SkyLedgerApp(SkyLedgerConfig config, Function<Screen, Screen> dashboardFactory) {
 		this.config = config;
-		this.menuEntries = menuEntries;
+		this.dashboardFactory = dashboardFactory;
 	}
 
 	/**
@@ -90,6 +86,8 @@ public final class SkyLedgerApp {
 		if (config.isDebugLogging()) {
 			LOGGER.info("Debug logging is enabled in config.json");
 		}
+
+		com.skyledger.ui.ItemIcons.setSkyblockData(config.isSkyblockIconData());
 
 		Clock clock = Clock.systemDefaultZone();
 
@@ -170,25 +168,18 @@ public final class SkyLedgerApp {
 				recipeStore.load(), recipeSaver, recipeWorker, clock);
 		RecipeService recipes = new RecipeService(recipeSource, prices, catalog);
 
-		return new SkyLedgerApp(config, buildMenu(lists, sidequests, recipes, history, catalog));
+		DashboardService dashboard = new DashboardService(lists, sidequests, history, prices);
+		// The dashboard is the entry screen; the lists, sidequests and goal history are reached from its buttons.
+		return new SkyLedgerApp(config, parent -> new DashboardScreen(parent, dashboard, lists, sidequests, history, catalog, recipes));
 	}
 
 	public SkyLedgerConfig config() {
 		return config;
 	}
 
-	/** Creates the main menu. Pass {@code null} as parent to close back to the game. */
-	public Screen createMainMenu(Screen parent) {
-		return new MainMenuScreen(parent, menuEntries);
-	}
-
-	private static List<MenuEntry> buildMenu(ListService lists, SidequestService sidequests, RecipeService recipes, HistoryService history, ItemCatalog catalog) {
-		return List.of(
-				MenuEntry.available(Component.translatable("skyledger.menu.lists"), parent -> new ListsScreen(parent, lists, catalog, recipes)),
-				MenuEntry.available(Component.translatable("skyledger.menu.sidequests"), parent -> new SidequestsScreen(parent, sidequests, catalog, recipes)),
-				MenuEntry.available(Component.translatable("skyledger.menu.history"), parent -> new HistoryScreen(parent, history)),
-				MenuEntry.planned(Component.translatable("skyledger.menu.dashboard"))
-		);
+	/** Creates the dashboard, the first screen of the mod. Pass {@code null} as parent to close back to the game. */
+	public Screen createDashboard(Screen parent) {
+		return dashboardFactory.apply(parent);
 	}
 
 	private static ExecutorService daemonExecutor(String name) {

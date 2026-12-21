@@ -17,9 +17,9 @@ import java.nio.file.Path;
 
 /**
  * Client entry point: builds the app, registers the keybind and the {@code /skyledger} command,
- * and opens the main menu.
+ * and opens the dashboard.
  *
- * <p>The key and the command only set a flag. The menu is opened from the next client tick, so a
+ * <p>The key and the command only set a flag. The dashboard is opened from the next client tick, so a
  * chat screen that is still closing cannot replace it. All fields are touched only on the
  * client thread.
  */
@@ -66,7 +66,7 @@ public final class SkyLedgerClient implements ClientModInitializer {
 
 		if (openRequested) {
 			openRequested = false;
-			client.gui.setScreen(app.createMainMenu(null));
+			client.gui.setScreen(app.createDashboard(null));
 		}
 	}
 }

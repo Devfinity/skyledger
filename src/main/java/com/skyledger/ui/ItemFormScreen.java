@@ -24,7 +24,7 @@ import java.util.function.Supplier;
  *
  * <p>Enter in the name box picks the item and moves to the quantity; Enter in the quantity box saves.
  */
-public final class ItemFormScreen extends Screen {
+public final class ItemFormScreen extends ThemedScreen {
 
 	/** Called on Save with the final name, the typed quantity and the chosen item (null for a custom item). */
 	@FunctionalInterface
@@ -37,8 +37,13 @@ public final class ItemFormScreen extends Screen {
 	private static final int KEY_DOWN = 264;
 	private static final int KEY_UP = 265;
 	private static final int ROW_HEIGHT = 20;
-	private static final int FIRST_ROW_Y = 78;
-	private static final int MAX_ROWS = 7;
+	private static final int MAX_ROWS = 6;
+	private static final int BLOCK_FIXED = 44 + 2 + 16 + 18 + 24 + 10;
+
+	/** Where the form block starts and where its parts sit; worked out in init() so the block is centred. */
+	private int rowsY;
+	private int hintY;
+	private int errorTextY;
 
 	private final ItemCatalog catalog;
 	private final Screen cancelTarget;
@@ -76,38 +81,50 @@ public final class ItemFormScreen extends Screen {
 	protected void init() {
 		catalog.requestLoadIfNeeded();
 		rowButtons.clear();
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
+		beginLayout(380);
+		header(this.title.getString());
+		int x = panelX;
 		int quantityWidth = 64;
 
-		nameBox = new EditBox(this.font, x, 48, panelWidth - quantityWidth - 6, 20, Component.translatable("skyledger.lists.field.item"));
+		// The whole form (labels, boxes, suggestions, hint, buttons) is one block, centred in the window.
+		rowCount = Math.max(3, Math.min(MAX_ROWS, (this.height - 60 - BLOCK_FIXED) / ROW_HEIGHT));
+		int blockHeight = BLOCK_FIXED + rowCount * ROW_HEIGHT;
+		int top = Math.max(34, (this.height - blockHeight) / 2);
+		rowsY = top + 44;
+		hintY = rowsY + rowCount * ROW_HEIGHT + 2;
+		int buttonsY = hintY + 16;
+		errorTextY = buttonsY + 24;
+		panel(x - 10, top - 12, panelWidth + 20, blockHeight + 18, Theme.CARD, Theme.BORDER);
+
+		text(x, top, Component.translatable("skyledger.lists.field.item").getString(), Theme.MUTED, panelWidth - quantityWidth - 6);
+		text(x + panelWidth - quantityWidth, top, Component.translatable("skyledger.lists.field.quantity").getString(), Theme.MUTED, quantityWidth);
+
+		nameBox = new EditBox(this.font, x, top + 11, panelWidth - quantityWidth - 6, 20, Component.translatable("skyledger.lists.field.item"));
 		nameBox.setMaxLength(maxNameLength);
 		nameBox.setValue(typedName);
 		nameBox.setResponder(this::onNameTyped);
 		this.addRenderableWidget(nameBox);
 
-		quantityBox = new EditBox(this.font, x + panelWidth - quantityWidth, 48, quantityWidth, 20, Component.translatable("skyledger.lists.field.quantity"));
+		quantityBox = new EditBox(this.font, x + panelWidth - quantityWidth, top + 11, quantityWidth, 20, Component.translatable("skyledger.lists.field.quantity"));
 		quantityBox.setMaxLength(7);
 		quantityBox.setValue(typedQuantity);
 		quantityBox.setResponder(text -> typedQuantity = text);
 		this.addRenderableWidget(quantityBox);
 		this.setInitialFocus(nameBox);
 
-		rowCount = Math.max(3, Math.min(MAX_ROWS, (this.height - FIRST_ROW_Y - 62) / ROW_HEIGHT));
 		for (int i = 0; i < rowCount; i++) {
 			final int index = i;
 			// The button only provides the frame and the click; the icon and name are drawn over it.
 			Button row = Button.builder(Component.empty(), clicked -> choose(index))
-					.bounds(x, FIRST_ROW_Y + i * ROW_HEIGHT, panelWidth, ROW_HEIGHT - 2).build();
+					.bounds(x, rowsY + i * ROW_HEIGHT, panelWidth, ROW_HEIGHT - 2).build();
 			rowButtons.add(row);
-			this.addRenderableWidget(row);
+			addButton(row, Style.NORMAL);
 		}
 		updateRows();
 
-		this.addRenderableWidget(Button.builder(Component.translatable("skyledger.common.save"), clicked -> save())
-				.bounds(this.width / 2 - 104, this.height - 28, 100, 20).build());
-		this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), clicked -> this.onClose())
-				.bounds(this.width / 2 + 4, this.height - 28, 100, 20).build());
+		int half = (panelWidth - 6) / 2;
+		addButton(Component.translatable("skyledger.common.save"), x, buttonsY, half, 18, Style.PRIMARY, this::save);
+		addButton(Component.translatable("gui.cancel"), x + half + 6, buttonsY, panelWidth - half - 6, 18, Style.NORMAL, this::onClose);
 	}
 
 	// ---- suggestions ----
@@ -157,37 +174,40 @@ public final class ItemFormScreen extends Screen {
 
 	// ---- drawing ----
 
+	/** Drawn over the suggestion buttons: the selection frame, the item icon and the name. */
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
+	protected void extractOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		int center = this.width / 2;
-		int panelWidth = Math.min(320, this.width - 20);
-		int x = (this.width - panelWidth) / 2;
-		UiText.centered(graphics, this.font, this.title.getString(), center, 14, UiText.WHITE);
-		UiText.left(graphics, this.font, Component.translatable("skyledger.lists.field.item").getString(), x, 37, UiText.GREY);
-		UiText.left(graphics, this.font, Component.translatable("skyledger.lists.field.quantity").getString(), x + panelWidth - 64, 37, UiText.GREY);
-
+		int x = panelX;
 		for (int i = 0; i < suggestions.size() && i < rowButtons.size(); i++) {
 			ItemInfo item = suggestions.get(i);
-			int rowY = FIRST_ROW_Y + i * ROW_HEIGHT;
+			int rowY = rowsY + i * ROW_HEIGHT;
 			boolean selected = i == highlight;
-			ItemIcons.draw(graphics, item.material(), x + 3, rowY + 0);
+			if (selected) {
+				int bottom = rowY + ROW_HEIGHT - 2;
+				graphics.fill(x, rowY, x + panelWidth, rowY + 1, Theme.ACCENT);
+				graphics.fill(x, bottom - 1, x + panelWidth, bottom, Theme.ACCENT);
+				graphics.fill(x, rowY, x + 1, bottom, Theme.ACCENT);
+				graphics.fill(x + panelWidth - 1, rowY, x + panelWidth, bottom, Theme.ACCENT);
+			}
+			ItemIcons.draw(graphics, item.material(), item.id(), x + 3, rowY + 0);
 			int textX = x + 3 + ItemIcons.SIZE + 4;
-			int color = selected ? UiText.YELLOW : UiText.WHITE;
-			String label = (selected ? "> " : "") + item.name();
-			if (!catalog.isPriced(item.id())) {
+			int color = selected ? Theme.ACCENT_HOVER : Theme.TEXT;
+			String label = item.name();
+			boolean unpriced = !catalog.isPriced(item.id());
+			if (unpriced) {
 				label += " " + Component.translatable("skyledger.form.unpriced").getString();
 			}
-			UiText.left(graphics, this.font, UiText.truncate(this.font, label, panelWidth - 30), textX, rowY + 5, color);
+			UiText.left(graphics, this.font, UiText.truncate(this.font, label, panelWidth - 30), textX, rowY + 5, unpriced ? Theme.WARNING : color);
 		}
 
-		int infoY = FIRST_ROW_Y + rowCount * ROW_HEIGHT + 2;
+		int infoY = hintY;
 		String hint = hint();
 		if (!hint.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, hint, this.width - 20), center, infoY, UiText.GREY);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, hint, this.width - 20), center, infoY, Theme.MUTED);
 		}
 		if (!error.isEmpty()) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, this.height - 42, UiText.RED);
+			UiText.centered(graphics, this.font, UiText.truncate(this.font, error, this.width - 20), center, errorTextY, Theme.ERROR);
 		}
 	}
 

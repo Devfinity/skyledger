@@ -1,7 +1,5 @@
 package com.skyledger.ui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -9,51 +7,49 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * A yes/no question. SkyLedger uses its own small dialog instead of a vanilla one so that it only
- * depends on the widget calls already verified in the Phase 1 build.
- *
- * <p>Confirming runs the action, which returns the screen to show next. Cancelling returns to
- * {@code cancelTarget}.
+ * A yes/no question on a themed card. Confirming runs the action, which returns the screen to show next.
+ * Cancelling returns to {@code cancelTarget}. The confirm button is red for destructive questions (delete, clear)
+ * and green otherwise.
  */
-public final class ConfirmDialogScreen extends Screen {
+public final class ConfirmDialogScreen extends ThemedScreen {
 
 	private final Screen cancelTarget;
 	private final List<String> lines;
 	private final Component confirmLabel;
+	private final Style confirmStyle;
 	private final Supplier<Screen> onConfirm;
 
 	public ConfirmDialogScreen(Component title, List<String> lines, Component confirmLabel,
 			Screen cancelTarget, Supplier<Screen> onConfirm) {
+		this(title, lines, confirmLabel, Style.PRIMARY, cancelTarget, onConfirm);
+	}
+
+	public ConfirmDialogScreen(Component title, List<String> lines, Component confirmLabel, Style confirmStyle,
+			Screen cancelTarget, Supplier<Screen> onConfirm) {
 		super(title);
 		this.lines = List.copyOf(lines);
 		this.confirmLabel = confirmLabel;
+		this.confirmStyle = confirmStyle;
 		this.cancelTarget = cancelTarget;
 		this.onConfirm = onConfirm;
 	}
 
 	@Override
 	protected void init() {
-		int center = this.width / 2;
-		int y = this.height / 2 + 10 + lines.size() * 6;
-		this.addRenderableWidget(Button.builder(confirmLabel, clicked -> this.minecraft.gui.setScreen(onConfirm.get()))
-				.bounds(center - 104, y, 100, 20)
-				.build());
-		this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), clicked -> this.onClose())
-				.bounds(center + 4, y, 100, 20)
-				.build());
-	}
-
-	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
-		int center = this.width / 2;
-		int y = this.height / 2 - 30 - lines.size() * 6;
-		UiText.centered(graphics, this.font, this.title.getString(), center, y, UiText.YELLOW);
-		y += 18;
+		beginLayout(300);
+		int cardHeight = 48 + lines.size() * 12 + 28;
+		int top = Math.max(8, (this.height - cardHeight) / 2);
+		panel(panelX, top, panelWidth, cardHeight, Theme.CARD, confirmStyle == Style.DANGER ? Theme.DANGER_BORDER : Theme.BORDER);
+		textCentered(this.width / 2, top + 12, this.title.getString(), confirmStyle == Style.DANGER ? Theme.ERROR : Theme.ACCENT_HOVER, panelWidth - 20);
+		int y = top + 30;
 		for (String line : lines) {
-			UiText.centered(graphics, this.font, UiText.truncate(this.font, line, this.width - 20), center, y, UiText.WHITE);
+			textCentered(this.width / 2, y, line, Theme.TEXT, panelWidth - 20);
 			y += 12;
 		}
+		int buttonY = top + cardHeight - 26;
+		int half = (panelWidth - 24 - 6) / 2;
+		addButton(confirmLabel, panelX + 12, buttonY, half, 18, confirmStyle, () -> this.minecraft.gui.setScreen(onConfirm.get()));
+		addButton(Component.translatable("gui.cancel"), panelX + 12 + half + 6, buttonY, panelWidth - 24 - half - 6, 18, Style.NORMAL, this::onClose);
 	}
 
 	@Override

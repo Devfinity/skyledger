@@ -44,6 +44,7 @@ public final class LegacyMaterials {
 				"CHEST", "chest", "TRAPPED_CHEST", "trapped_chest", "ENDER_CHEST", "ender_chest", "RAW_MUTTON", "mutton",
 				"MUTTON", "cooked_mutton", "RABBIT", "rabbit", "RABBIT_FOOT", "rabbit_foot", "RABBIT_HIDE", "rabbit_hide",
 				"EXPLOSIVE", "tnt", "TNT", "tnt", "IRON_FENCE", "iron_bars", "WATER_LILY", "lily_pad", "DEAD_BUSH", "dead_bush",
+				"IRON_BARDING", "iron_horse_armor", "GOLD_BARDING", "golden_horse_armor", "DIAMOND_BARDING", "diamond_horse_armor",
 				"COAL", "coal", "SKULL_ITEM_WITHER", "wither_skeleton_skull", "LEATHER", "leather", "FEATHER", "feather"
 		};
 		for (int i = 0; i + 1 < pairs.length; i += 2) {
