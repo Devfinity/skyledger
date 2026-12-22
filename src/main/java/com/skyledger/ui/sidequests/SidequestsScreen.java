@@ -13,7 +13,6 @@ import com.skyledger.ui.Theme;
 import com.skyledger.ui.ThemedScreen;
 import com.skyledger.ui.UiText;
 import com.skyledger.ui.lists.ListsScreen;
-import com.skyledger.ui.lists.PriceText;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;

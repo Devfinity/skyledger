@@ -359,3 +359,18 @@ Result in my sandbox (JDK 21, Gson 2.13.1, stand-in test runner, not Gradle): 10
 2. Open a list with linked plain items (for example Hyperion, Terminator). Do the icons show FurfSky textures? Compare with the pack disabled.
 3. In the game run `/catharsis dev hand_id` with an item in hand to see what id Catharsis resolves; tell me what it shows.
 4. If nothing changes, set `skyblockIconData` to `false` in `config/skyledger/config.json` to compare, and send me the log lines containing `No vanilla icon` and the Catharsis answer.
+
+# Crash fix check
+Start the game with the new jar: it must reach the title screen with no `Components not bound yet`. Then press K and open a list with a craftable item; the crafting table icon must still show.
+
+# Phase 8 checklist (everything below needs your machine)
+1. `./gradlew build` and `./gradlew test`: both must pass. Send me any error text.
+2. Start `./gradlew runClient`: reaches the title screen (crash fix); join a world; K opens the dashboard; `/skyledger` too.
+3. Create a list, add a linked item, tick it, complete the list: congratulations screen, goal in history, list gone from Lists.
+4. Sidequest: create, add item, promote to a new list and to an existing list, complete one.
+5. Prices: Refresh prices on the dashboard; a stale or missing price shows in gold; go offline and refresh: error in red, old prices kept.
+6. Recipes: crafting-table button on a craftable item opens the breakdown; credit line visible.
+7. GUI scale 2, 3, 4 and a small window: nothing overlaps, forms stay centred.
+8. Jar: take `build/libs/skyledger-<version>.jar` (not `-sources`), copy it to the mods folder of a normal Fabric 26.2 profile with Fabric API, start, press K.
+9. Optional FurfSky: steps in "Phase 8 preparation" above.
+10. Restart the game: lists, sidequests, history and the Bazaar mode are still there.

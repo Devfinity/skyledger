@@ -1,5 +1,27 @@
 # CHANGELOG.md — SkyLedger
 
+## Phase 8 follow-up: wider dialogs and merge screen (your 2026-12-22 feedback)
+- The confirmation dialogs (including the "complete list" confirmation) and the congratulations message were a fixed 300 wide. They now use about 60% of the window (`LayoutMath.dialogWidth`: 300 to 560, always inside the window), still centred.
+- The merge screen (Promote a sidequest: new list or merge into an existing one) now uses the same wide layout as the lists (about 86% of the window).
+- You confirmed the NEU-REPO credit shows at the bottom of the recipe screen and recipes work as before.
+- Tests: 198 of 198 in my sandbox (one new for the dialog width); layout checker 0 issues. Not seen in the game.
+
+## Phase 8 — final QA (delivered; includes the crash fix below; awaiting your build and test)
+Done in my sandbox (no Gradle, real JUnit, Java 25 or Minecraft available):
+- **Compile check with every warning on** (`javac -Xlint:all`) against my Minecraft stubs: 0 warnings after cleanup.
+- **Unused code removed:** five unused imports (`ListService`, `FormScreen`, `SkyLedgerApp`, `SidequestsScreen`, `DashboardScreen`) and nine unused translation keys (old summary/info/history texts). All other keys used in code exist in `en_us.json`, including the computed ones (refresh results, price methods: every enum value has a key).
+- **Layout checker** against my stubs, 17 screens at 5 window sizes (960x540 to 427x240), with 0, 1, 9 and 30 lists: 0 overlapping or off-screen buttons or text. Text boxes are not covered by the checker.
+- **Tests:** 197 of 197 (JDK 21, stand-in runner).
+- **Left in on purpose:** `ui/InfoScreen.java` and `PriceText.details(...)` are no longer reachable from any button (the Info button became the crafting table in Phase 5). They are harmless dead code; say if you want them deleted.
+Not done / cannot be done by me: the Gradle build, the real JUnit run, any in-game check, the jar, the FurfSky test. Those are in TESTING.md, "Phase 8 checklist".
+
+## Fix: startup crash "Components not bound yet" (your 2026-12-21 crash report)
+- **Root cause (my mistake):** `ItemIcons` had a static field `CRAFTING_TABLE = new ItemStack(Items.CRAFTING_TABLE)`. Creating an ItemStack needs Minecraft's item components, which are only bound after the game has loaded its registries. It had been harmless while `ItemIcons` was first loaded by a screen being drawn. In the FurfSky delivery I added a call `ItemIcons.setSkyblockData(...)` to `SkyLedgerApp.create()`, which runs during client start-up, so the class was loaded then, its static initializer ran, and the ItemStack constructor failed (`ExceptionInInitializerError` at `SkyLedgerApp.create`).
+- **Fix:** no ItemStack is created when the class loads any more. The crafting table stack is created on first draw (a screen being drawn is long after registries are bound). The icon cache already created stacks only while drawing. No exception handling or null checks were added around the crash; the early creation is simply gone. The `create()` call stays: it now only sets a flag.
+- **Other classes checked:** the only place in the mod that creates stacks or reads item registries is `ItemIcons`; no other class touches `Items`, `BuiltInRegistries`, `new ItemStack` or `Minecraft.getInstance()` outside methods run while a screen is open. `LegacyMaterials` has a static block, but only of strings.
+- **Test:** `ItemIconsInitTest` initialises `ItemIcons` with no Minecraft bootstrap. It is a real regression test only when Minecraft classes are on the test classpath (it quietly passes if they are not). In my sandbox, with a stand-in `ItemStack` that throws "Components not bound yet": it fails on the old code (error at `ItemIcons.<clinit>`) and passes on the fix.
+- Not run: Gradle build and tests (not possible in my sandbox); 197 logic tests pass with my stand-in runner on JDK 21.
+
 ## FurfSky Reborn support, delivered ahead of Phase 8 (your 2026-12-21 request; Phase 7 approved the same day)
 - **What it does:** icons SkyLedger draws for linked items now carry the SkyBlock id as item custom data (`id`), the place where Hypixel stores it. The Catharsis mod, which FurfSky Reborn needs on 26.x, recognises SkyBlock items that way, so with Catharsis and FurfSky installed the icons may show the pack's texture. Without them nothing changes: the icon is the plain vanilla item.
 - **No dependency:** SkyLedger does not reference or require Catharsis or FurfSky and bundles no textures. `fabric.mod.json` only gains `suggests: catharsis` (a hint, not a requirement).

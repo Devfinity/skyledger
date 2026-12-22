@@ -4,7 +4,6 @@ import com.skyledger.api.HypixelApi;
 import com.skyledger.api.JavaHttpSource;
 import com.skyledger.catalog.CatalogData;
 import com.skyledger.catalog.CatalogService;
-import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.common.CompletionListener;
 import com.skyledger.history.HistoryData;

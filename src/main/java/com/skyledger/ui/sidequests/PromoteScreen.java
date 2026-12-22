@@ -55,7 +55,7 @@ public final class PromoteScreen extends ThemedScreen {
 			return;
 		}
 		Sidequest quest = found.get();
-		beginLayout(300);
+		beginWideLayout();
 		header(this.title.getString());
 		int x = panelX;
 		String intro = Component.translatable("skyledger.sidequests.promote.intro", quest.getName(), quest.getEntries().size()).getString();

@@ -183,3 +183,12 @@ MODIFIED: `common/LegacyMaterials.java` (3 names), `ui/ItemIcons.java`, `ui/Them
 ## FurfSky support (ahead of Phase 8)
 NEW: `ui/SkyblockStacks.java`, `core/SkyLedgerConfigTest.java` (tests).
 MODIFIED: `ui/ItemIcons.java`, `core/SkyLedgerConfig.java`, `core/SkyLedgerApp.java` (one line), `src/main/resources/fabric.mod.json` (`suggests`), docs.
+
+## Crash fix
+MODIFIED: `ui/ItemIcons.java`, `CHANGELOG.md`, `FILE_MANIFEST.md`. NEW: `src/test/java/com/skyledger/ui/ItemIconsInitTest.java`.
+
+## Phase 8
+MODIFIED: `lists/ListService.java`, `ui/FormScreen.java`, `core/SkyLedgerApp.java`, `ui/sidequests/SidequestsScreen.java`, `ui/dashboard/DashboardScreen.java` (unused imports only), `lang/en_us.json` (9 unused keys removed), docs.
+
+## Phase 8 follow-up
+MODIFIED: `common/LayoutMath.java`, `common/LayoutMathTest.java` (test), `ui/ConfirmDialogScreen.java`, `ui/CongratsScreen.java`, `ui/sidequests/PromoteScreen.java`, `CHANGELOG.md`, `FILE_MANIFEST.md`.

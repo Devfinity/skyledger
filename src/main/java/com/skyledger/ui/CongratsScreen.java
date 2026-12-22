@@ -15,7 +15,7 @@ public final class CongratsScreen extends ThemedScreen {
 
 	@Override
 	protected void init() {
-		beginLayout(300);
+		beginLayout(com.skyledger.common.LayoutMath.dialogWidth(this.width));
 		int top = Math.max(8, this.height / 2 - 40);
 		panel(panelX, top, panelWidth, 80, Theme.ELEVATED, Theme.ACCENT);
 		textCentered(this.width / 2, top + 16, this.title.getString(), Theme.ACCENT, panelWidth - 20);

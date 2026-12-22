@@ -16,6 +16,9 @@ import java.util.Map;
 /**
  * Draws a small item icon for a SkyBlock item, from the Minecraft material Hypixel lists for it.
  *
+ * <p>No ItemStack is created when this class loads (it is loaded early, from SkyLedgerApp.create, when item components
+ * are not bound yet); stacks are only created while drawing.
+ *
  * <p>This is the plain vanilla icon (a player head for pets, an enchanted book for books, and so on). Showing the
  * texture-pack look of an item (Furfsky and similar) is a separate planned step, see ARCHITECTURE.md section 7.
  * Unverified 26.2 names used here: {@code BuiltInRegistries.ITEM.getValue(Identifier)} and
@@ -52,10 +55,15 @@ public final class ItemIcons {
 
 	/** Draws a crafting table icon (the recipe button). */
 	public static void drawCraftingTable(GuiGraphicsExtractor graphics, int x, int y) {
-		graphics.item(CRAFTING_TABLE, x, y);
+		if (craftingTable == null) {
+			// Created on first draw, never in a static initializer: stacks need bound item components, which only
+			// exist once the game has finished loading its registries (a screen being drawn is well after that).
+			craftingTable = new ItemStack(Items.CRAFTING_TABLE);
+		}
+		graphics.item(craftingTable, x, y);
 	}
 
-	private static final ItemStack CRAFTING_TABLE = new ItemStack(Items.CRAFTING_TABLE);
+	private static ItemStack craftingTable;
 	private static final Logger LOGGER = LoggerFactory.getLogger("skyledger");
 
 	private static ItemStack stackFor(String material, String itemId) {

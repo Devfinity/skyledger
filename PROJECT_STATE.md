@@ -167,3 +167,6 @@ None reported. None can be reported before your first build.
 
 ## 2026-12-21: Phase 7 approved
 You approved Phase 7. FurfSky Reborn support (soft, no dependency) was delivered ahead of Phase 8 and is waiting for your test; Phase 8 (final QA, jar, that test) starts when you say so.
+
+## Phase 8 status (2026-12-22)
+Sandbox QA done (see CHANGELOG). Still unverified, all needing your machine: Gradle build and real JUnit run; Java 25; every UI call that I could only type-check against my own stubs (button faces drawn over buttons, `fill`, translucent backgrounds, `GuiGraphicsExtractor.item`, `DataComponents.CUSTOM_DATA` and friends); real font widths; the live Hypixel and NEU-REPO data paths in this exact version; FurfSky/Catharsis behaviour; the jar. Known limitations: pets, enchanted books, runes and potions have vanilla icons only; item variants that depend on Hypixel `durability` and head skins are not distinguished; no in-game settings screen (config.json only); licence still to be chosen before any public release.

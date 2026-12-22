@@ -36,7 +36,7 @@ public final class ConfirmDialogScreen extends ThemedScreen {
 
 	@Override
 	protected void init() {
-		beginLayout(300);
+		beginLayout(com.skyledger.common.LayoutMath.dialogWidth(this.width));
 		int cardHeight = 48 + lines.size() * 12 + 28;
 		int top = Math.max(8, (this.height - cardHeight) / 2);
 		panel(panelX, top, panelWidth, cardHeight, Theme.CARD, confirmStyle == Style.DANGER ? Theme.DANGER_BORDER : Theme.BORDER);
