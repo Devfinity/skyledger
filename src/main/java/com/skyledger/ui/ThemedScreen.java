@@ -194,10 +194,25 @@ public abstract class ThemedScreen extends Screen {
 		UiText.left(graphics, this.font, text, x, 8, color);
 	}
 
+	/**
+	 * Lets another screen build this one and draw it as a backdrop without opening it. The game's own `minecraft`
+	 * and `font` fields are already set on every screen, so only the size is passed.
+	 */
+	public final void prepareAsBackdrop(int w, int h) {
+		this.init(w, h);
+	}
+
+	/** Whether the darker full-height band behind the content is drawn. Small forms and dialogs turn it off. */
+	protected boolean showColumn() {
+		return true;
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		graphics.fill(0, 0, this.width, this.height, Theme.BACKGROUND);
-		graphics.fill(panelX - 4, 0, panelX + panelWidth + 4, this.height, Theme.SECONDARY);
+		if (showColumn()) {
+			graphics.fill(panelX - 4, 0, panelX + panelWidth + 4, this.height, Theme.SECONDARY);
+		}
 		for (Consumer<GuiGraphicsExtractor> drawer : drawers) {
 			drawer.accept(graphics);
 		}

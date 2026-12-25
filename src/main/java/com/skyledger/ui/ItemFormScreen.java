@@ -271,4 +271,9 @@ public final class ItemFormScreen extends ThemedScreen {
 			this.minecraft.gui.setScreen(afterSuccess.get());
 		}
 	}
+
+	@Override
+	protected boolean showColumn() {
+		return false;
+	}
 }

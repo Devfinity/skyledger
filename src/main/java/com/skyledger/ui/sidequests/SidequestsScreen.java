@@ -1,5 +1,6 @@
 package com.skyledger.ui.sidequests;
 
+import java.util.function.Supplier;
 import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.lists.CostSummary;
@@ -32,6 +33,7 @@ public final class SidequestsScreen extends ThemedScreen {
 	private static final int FOOTER_HEIGHT = 56;
 
 	private final Screen parent;
+	private final Supplier<Screen> home;
 	private final SidequestService sidequests;
 	private final ItemCatalog catalog;
 	private final RecipeService recipes;
@@ -39,9 +41,10 @@ public final class SidequestsScreen extends ThemedScreen {
 	/** Result of the last Refresh press, shown until the screen closes. */
 	private String refreshMessage = "";
 
-	public SidequestsScreen(Screen parent, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes) {
+	public SidequestsScreen(Screen parent, Supplier<Screen> home, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes) {
 		super(Component.translatable("skyledger.sidequests.title"));
 		this.parent = parent;
+		this.home = home;
 		this.sidequests = sidequests;
 		this.catalog = catalog;
 		this.recipes = recipes;
@@ -98,7 +101,7 @@ public final class SidequestsScreen extends ThemedScreen {
 			text(panelX + 8, y + 19, line, cost.unpricedEntries() > 0 ? Theme.WARNING : Theme.MUTED, inner);
 			String id = quest.getId();
 			addButton(Component.translatable("skyledger.dashboard.open"), panelX + panelWidth - 96, y + 9, 42, 16, Style.NORMAL,
-					() -> this.minecraft.gui.setScreen(new SidequestDetailScreen(this, sidequests, catalog, recipes, id)));
+					() -> this.minecraft.gui.setScreen(new SidequestDetailScreen(this, home, sidequests, catalog, recipes, id)));
 			Button promote = addButton(Component.translatable("skyledger.dashboard.promote"), panelX + panelWidth - 52, y + 9, 46, 16, Style.NORMAL,
 					() -> this.minecraft.gui.setScreen(new PromoteScreen(this, sidequests, id, () -> this)));
 			promote.active = !sidequests.isReadOnly();
@@ -171,7 +174,7 @@ public final class SidequestsScreen extends ThemedScreen {
 					}
 				},
 				// A new sidequest opens straight away; Back from it returns to this screen.
-				() -> new SidequestDetailScreen(this, sidequests, catalog, recipes, createdId[0]));
+				() -> new SidequestDetailScreen(this, home, sidequests, catalog, recipes, createdId[0]));
 		this.minecraft.gui.setScreen(form);
 	}
 }

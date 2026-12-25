@@ -125,4 +125,9 @@ public final class FormScreen extends ThemedScreen {
 			this.minecraft.gui.setScreen(afterSuccess.get());
 		}
 	}
+
+	@Override
+	protected boolean showColumn() {
+		return false;
+	}
 }

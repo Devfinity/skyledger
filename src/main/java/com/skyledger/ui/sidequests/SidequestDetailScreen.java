@@ -1,5 +1,6 @@
 package com.skyledger.ui.sidequests;
 
+import java.util.function.Supplier;
 import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.common.ItemInfo;
@@ -51,6 +52,7 @@ public final class SidequestDetailScreen extends ThemedScreen {
 	}
 
 	private final Screen parent;
+	private final Supplier<Screen> home;
 	private final SidequestService sidequests;
 	private final ItemCatalog catalog;
 	private final RecipeService recipes;
@@ -59,14 +61,15 @@ public final class SidequestDetailScreen extends ThemedScreen {
 	private final List<RowText> rowTexts = new ArrayList<>();
 	private int page;
 
-	public SidequestDetailScreen(Screen parent, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes, String questId) {
-		this(parent, sidequests, catalog, recipes, questId, 0, null);
+	public SidequestDetailScreen(Screen parent, Supplier<Screen> home, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes, String questId) {
+		this(parent, home, sidequests, catalog, recipes, questId, 0, null);
 	}
 
-	private SidequestDetailScreen(Screen parent, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes, String questId,
+	private SidequestDetailScreen(Screen parent, Supplier<Screen> home, SidequestService sidequests, ItemCatalog catalog, RecipeService recipes, String questId,
 			int page, Notice notice) {
 		super(Component.translatable("skyledger.sidequests.detail.title"));
 		this.parent = parent;
+		this.home = home;
 		this.sidequests = sidequests;
 		this.catalog = catalog;
 		this.recipes = recipes;
@@ -234,7 +237,7 @@ public final class SidequestDetailScreen extends ThemedScreen {
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
-		return new SidequestDetailScreen(parent, sidequests, catalog, recipes, questId, atPage, withNotice);
+		return new SidequestDetailScreen(parent, home, sidequests, catalog, recipes, questId, atPage, withNotice);
 	}
 
 	/** Runs a change, then returns this sidequest again, with a message about the result. */
@@ -246,7 +249,7 @@ public final class SidequestDetailScreen extends ThemedScreen {
 		}
 		if (sidequests.find(questId).isEmpty()) {
 			// The sidequest was completed: it now lives only in Goal History, so go back to the sidequests.
-			return new com.skyledger.ui.CongratsScreen(parent);
+			return new com.skyledger.ui.CongratsScreen(home);
 		}
 		return refreshed(page, successText == null ? null : new Notice(successText, Theme.SUCCESS));
 	}

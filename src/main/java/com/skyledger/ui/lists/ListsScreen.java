@@ -1,5 +1,6 @@
 package com.skyledger.ui.lists;
 
+import java.util.function.Supplier;
 import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.CoinFormat;
 import com.skyledger.lists.CostSummary;
@@ -31,6 +32,7 @@ public final class ListsScreen extends ThemedScreen {
 	private static final int FOOTER_HEIGHT = 56;
 
 	private final Screen parent;
+	private final Supplier<Screen> home;
 	private final ListService lists;
 	private final ItemCatalog catalog;
 	private final RecipeService recipes;
@@ -38,9 +40,10 @@ public final class ListsScreen extends ThemedScreen {
 	/** Result of the last Refresh press, shown until the screen closes. */
 	private String refreshMessage = "";
 
-	public ListsScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes) {
+	public ListsScreen(Screen parent, Supplier<Screen> home, ListService lists, ItemCatalog catalog, RecipeService recipes) {
 		super(Component.translatable("skyledger.lists.title"));
 		this.parent = parent;
+		this.home = home;
 		this.lists = lists;
 		this.catalog = catalog;
 		this.recipes = recipes;
@@ -91,7 +94,7 @@ public final class ListsScreen extends ThemedScreen {
 			text(panelX + 8, y + 23, line, summary.unpricedEntries() > 0 ? Theme.WARNING : Theme.MUTED, inner);
 			String id = list.getId();
 			addButton(Component.translatable("skyledger.dashboard.open"), panelX + panelWidth - 52, y + 9, 46, 16, Style.NORMAL,
-					() -> this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, recipes, id)));
+					() -> this.minecraft.gui.setScreen(new ListDetailScreen(this, home, lists, catalog, recipes, id)));
 			y += CARD_HEIGHT + ROW_GAP;
 		}
 		if (all.isEmpty()) {
@@ -194,7 +197,7 @@ public final class ListsScreen extends ThemedScreen {
 					}
 				},
 				// A new list opens straight away; Back from it returns to this screen.
-				() -> new ListDetailScreen(this, lists, catalog, recipes, createdId[0]));
+				() -> new ListDetailScreen(this, home, lists, catalog, recipes, createdId[0]));
 		this.minecraft.gui.setScreen(form);
 	}
 }

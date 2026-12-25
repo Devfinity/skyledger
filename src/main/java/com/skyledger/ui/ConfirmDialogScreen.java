@@ -56,4 +56,9 @@ public final class ConfirmDialogScreen extends ThemedScreen {
 	public void onClose() {
 		this.minecraft.gui.setScreen(cancelTarget);
 	}
+
+	@Override
+	protected boolean showColumn() {
+		return false;
+	}
 }

@@ -8,6 +8,11 @@
 
 A feature is never called complete on level 1 alone.
 
+## Phase 8 rev2 check (in the game)
+1. Complete a list (or sidequest): the congratulations card should appear over the dashboard (dimmed, readable). Click Continue: you should be on the dashboard with the list gone from Goals and the Goal History count up. Esc does the same.
+2. Open Add item and any add/edit form and a confirm dialog: there should be no darker full-height band behind them, just the soft background and the card.
+3. Resize the window while the congratulations card is open: the dashboard behind it and the card should re-fit.
+
 ## Requirements
 - JDK 25 (check with `java -version`; it must report 25 or higher).
 - Minecraft 26.2 with Fabric Loader 0.19.3 or newer and Fabric API for 26.2 in your mods folder, for the manual install.

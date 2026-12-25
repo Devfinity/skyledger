@@ -1,5 +1,6 @@
 package com.skyledger.ui.lists;
 
+import java.util.function.Supplier;
 import com.skyledger.catalog.ItemCatalog;
 import com.skyledger.common.ItemInfo;
 import com.skyledger.common.CoinFormat;
@@ -48,6 +49,7 @@ public final class ListDetailScreen extends ThemedScreen {
 	}
 
 	private final Screen parent;
+	private final Supplier<Screen> home;
 	private final ListService lists;
 	private final ItemCatalog catalog;
 	private final RecipeService recipes;
@@ -56,13 +58,14 @@ public final class ListDetailScreen extends ThemedScreen {
 	private final List<RowText> rowTexts = new ArrayList<>();
 	private int page;
 
-	public ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId) {
-		this(parent, lists, catalog, recipes, listId, 0, null);
+	public ListDetailScreen(Screen parent, Supplier<Screen> home, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId) {
+		this(parent, home, lists, catalog, recipes, listId, 0, null);
 	}
 
-	private ListDetailScreen(Screen parent, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId, int page, Notice notice) {
+	private ListDetailScreen(Screen parent, Supplier<Screen> home, ListService lists, ItemCatalog catalog, RecipeService recipes, String listId, int page, Notice notice) {
 		super(Component.translatable("skyledger.lists.detail.title"));
 		this.parent = parent;
+		this.home = home;
 		this.lists = lists;
 		this.catalog = catalog;
 		this.recipes = recipes;
@@ -232,7 +235,7 @@ public final class ListDetailScreen extends ThemedScreen {
 	}
 
 	private Screen refreshed(int atPage, Notice withNotice) {
-		return new ListDetailScreen(parent, lists, catalog, recipes, listId, atPage, withNotice);
+		return new ListDetailScreen(parent, home, lists, catalog, recipes, listId, atPage, withNotice);
 	}
 
 	/** Runs a change, then returns the screen to show: this list again, or the parent if it vanished. */
@@ -245,7 +248,7 @@ public final class ListDetailScreen extends ThemedScreen {
 		Optional<PriorityList> list = lists.find(listId);
 		if (list.isEmpty()) {
 			// The list was completed: it now lives only in Goal History, so go back to the lists.
-			return new com.skyledger.ui.CongratsScreen(parent);
+			return new com.skyledger.ui.CongratsScreen(home);
 		}
 		return refreshed(page, successText == null ? null : new Notice(successText, Theme.SUCCESS));
 	}

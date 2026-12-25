@@ -1,6 +1,6 @@
 # THIRD_PARTY_NOTICES.md — SkyLedger
 
-SkyLedger uses data from one third-party project. This file says exactly what, how, and under which licence.
+SkyLedger's own code is under the MIT licence (see `LICENSE`). It uses data from one third-party project. This file says exactly what, how, and under which licence.
 
 ## NotEnoughUpdates-REPO
 

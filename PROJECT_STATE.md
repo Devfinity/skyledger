@@ -123,7 +123,7 @@ Delivered 2026-12-21, awaiting your build and test: dashboard is the entry scree
 ## Pending
 - Your build and in-game test of Phase 5 (TESTING.md), and your approval before Phase 6. Also re-check that a promoted sidequest disappears (Phase 4 revision 2).
 - Check the Bazaar instant buy / instant sell mapping against the in-game Bazaar (Phase 3 test step still open).
-- Decide the mod's license before any public release (`fabric.mod.json` says All-Rights-Reserved for now).
+- Licence decided 2026-12-23: MIT, copyright (c) 2026 Anantshree Yadav (`LICENSE`; `fabric.mod.json` says MIT). Phase 8 approved the same day.
 
 ## Known limitations / risks
 - Custom (unlinked) entries have no price. Pets are priced at level 1 only (xp below 100; your decision of 2026-12-19), without skin or tier boost. Multi-enchantment books, skinned pets, party hats, cakes and balloons are skipped. Icons are plain Minecraft icons; texture-pack (Furfsky) icons are planned (ARCHITECTURE.md 7.6).

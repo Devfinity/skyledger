@@ -91,6 +91,11 @@ public final class DashboardScreen extends ThemedScreen {
 		this.recipes = recipes;
 	}
 
+	/** A new dashboard with the same parent, so its numbers are read again. Used as the "home" other screens return to. */
+	private Screen fresh() {
+		return new DashboardScreen(parent, dashboard, lists, sidequests, history, catalog, recipes);
+	}
+
 	// ---- building the screen ----
 
 	@Override
@@ -117,9 +122,9 @@ public final class DashboardScreen extends ThemedScreen {
 		int gap = 8;
 		int width = (panelWidth - 2 * gap) / 3;
 		addButton(Component.translatable("skyledger.menu.lists"), panelX, NAV_Y, width, 18, Style.PRIMARY,
-				() -> this.minecraft.gui.setScreen(new ListsScreen(this, lists, catalog, recipes)));
+				() -> this.minecraft.gui.setScreen(new ListsScreen(this, this::fresh, lists, catalog, recipes)));
 		addButton(Component.translatable("skyledger.menu.sidequests"), panelX + width + gap, NAV_Y, width, 18, Style.PRIMARY,
-				() -> this.minecraft.gui.setScreen(new SidequestsScreen(this, sidequests, catalog, recipes)));
+				() -> this.minecraft.gui.setScreen(new SidequestsScreen(this, this::fresh, sidequests, catalog, recipes)));
 		addButton(Component.translatable("skyledger.menu.history"), panelX + 2 * (width + gap), NAV_Y, panelWidth - 2 * (width + gap), 18, Style.PRIMARY,
 				() -> this.minecraft.gui.setScreen(new HistoryScreen(this, history)));
 	}
@@ -408,11 +413,11 @@ public final class DashboardScreen extends ThemedScreen {
 	// ---- navigation and actions ----
 
 	private void openList(String listId) {
-		this.minecraft.gui.setScreen(new ListDetailScreen(this, lists, catalog, recipes, listId));
+		this.minecraft.gui.setScreen(new ListDetailScreen(this, this::fresh, lists, catalog, recipes, listId));
 	}
 
 	private void openQuest(String questId) {
-		this.minecraft.gui.setScreen(new SidequestDetailScreen(this, sidequests, catalog, recipes, questId));
+		this.minecraft.gui.setScreen(new SidequestDetailScreen(this, this::fresh, sidequests, catalog, recipes, questId));
 	}
 
 	private void promote(String questId) {

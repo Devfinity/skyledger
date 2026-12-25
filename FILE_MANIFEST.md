@@ -2,6 +2,13 @@
 
 Paths are relative to the repository root.
 
+## Cleanup (deleted `src/main/java/com/skyledger/ui/InfoScreen.java`; modified `ui/lists/PriceText.java`, `lang/en_us.json`, `CHANGELOG.md`, `FILE_MANIFEST.md`)
+
+## Licence (added `LICENSE`; modified `fabric.mod.json`, `THIRD_PARTY_NOTICES.md`, `PROJECT_STATE.md`, `CHANGELOG.md`)
+
+## Phase 8 rev2 (modified, nothing added or deleted)
+`ui/ThemedScreen.java`, `ui/CongratsScreen.java`, `ui/FormScreen.java`, `ui/ItemFormScreen.java`, `ui/ConfirmDialogScreen.java`, `ui/dashboard/DashboardScreen.java`, `ui/lists/ListsScreen.java`, `ui/lists/ListDetailScreen.java`, `ui/sidequests/SidequestsScreen.java`, `ui/sidequests/SidequestDetailScreen.java`, plus the five docs.
+
 ## Documents
 
 | File | Purpose | Introduced | Last changed |

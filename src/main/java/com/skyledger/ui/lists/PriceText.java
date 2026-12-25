@@ -1,8 +1,6 @@
 package com.skyledger.ui.lists;
 
 import com.skyledger.common.CoinFormat;
-import com.skyledger.pricing.BazaarDetails;
-import com.skyledger.pricing.BazaarMode;
 import com.skyledger.pricing.PriceLookup;
 import com.skyledger.pricing.PriceState;
 import com.skyledger.pricing.PriceStatus;
@@ -11,9 +9,6 @@ import net.minecraft.network.chat.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
 /** Turns price data into the short texts the list screens draw. */
 public final class PriceText {
@@ -93,41 +88,5 @@ public final class PriceText {
 			return new Line(text, UiText.YELLOW);
 		}
 		return new Line(text, UiText.GREY);
-	}
-
-	/** Lines for the details screen of one entry. */
-	public static List<com.skyledger.ui.InfoScreen.Line> details(int quantity, String name, String itemId, PriceLookup price, Optional<BazaarDetails> bazaar,
-			BazaarMode mode, Instant now) {
-		List<com.skyledger.ui.InfoScreen.Line> lines = new ArrayList<>();
-		lines.add(new com.skyledger.ui.InfoScreen.Line(quantity + " x " + name + "  (" + itemId + ")", UiText.WHITE));
-		if (bazaar.isPresent()) {
-			BazaarDetails d = bazaar.get();
-			lines.add(new com.skyledger.ui.InfoScreen.Line(Component.translatable("skyledger.info.bazaar").getString(), UiText.YELLOW));
-			lines.add(grey("skyledger.info.instant_buy", CoinFormat.format(d.instantBuy())));
-			lines.add(grey("skyledger.info.instant_sell", CoinFormat.format(d.instantSell())));
-			lines.add(grey("skyledger.info.lowest_offer", book(d.lowestSellOffer(), d.lowestSellOfferSize())));
-			lines.add(grey("skyledger.info.highest_order", book(d.highestBuyOrder(), d.highestBuyOrderSize())));
-			lines.add(grey("skyledger.info.orders", String.valueOf(d.activeBuyOrders()) + " / " + d.activeSellOrders()));
-			lines.add(grey("skyledger.info.updated", age(d.fetchedAt(), now)));
-		} else if (price.hasPrice()) {
-			lines.add(new com.skyledger.ui.InfoScreen.Line(Component.translatable("skyledger.info.auction").getString(), UiText.YELLOW));
-			lines.add(grey("skyledger.info.lowest_bin", CoinFormat.format(price.coins())));
-			lines.add(grey("skyledger.info.updated", age(price.fetchedAt(), now)));
-		} else {
-			Line line = entry(price, quantity, now);
-			lines.add(new com.skyledger.ui.InfoScreen.Line(line.text(), line.color()));
-		}
-		lines.add(new com.skyledger.ui.InfoScreen.Line("", UiText.GREY));
-		lines.add(new com.skyledger.ui.InfoScreen.Line(Component.translatable(mode == BazaarMode.INSTANT_BUY
-				? "skyledger.info.counted_instant" : "skyledger.info.counted_order").getString(), UiText.GREY));
-		return lines;
-	}
-
-	private static com.skyledger.ui.InfoScreen.Line grey(String key, String value) {
-		return new com.skyledger.ui.InfoScreen.Line(Component.translatable(key, value).getString(), UiText.GREY);
-	}
-
-	private static String book(double price, long size) {
-		return price <= 0 ? "-" : CoinFormat.format(price) + " (" + CoinFormat.format(size) + " items)";
 	}
 }

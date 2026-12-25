@@ -1,5 +1,22 @@
 # CHANGELOG.md — SkyLedger
 
+## Cleanup (2026-12-23, after Phase 8 approval)
+- **Deleted:** `ui/InfoScreen.java` (unreachable since Phase 5).
+- **Removed from `ui/lists/PriceText.java`:** `details(...)`, `grey(...)`, `book(...)` and five imports that only they used.
+- **Removed from `en_us.json`:** the 11 `skyledger.info.*` keys that only the details screen used (now 198 keys; the only key not found by name in code is `key.category.skyledger.main`, which the game looks up for the key-binding category).
+- Nothing else changed. Checks in my sandbox: `-Xlint:all` clean, 198 of 198 tests, layout checker 0 issues. `BazaarDetails` is still stored and used by the pricing code.
+
+## Licence (2026-12-23, after Phase 8 approval)
+- SkyLedger is under the MIT licence: new `LICENSE` file (copyright (c) 2026 Anantshree Yadav), `fabric.mod.json` `license` changed from All-Rights-Reserved to MIT, notes updated in `THIRD_PARTY_NOTICES.md` and `PROJECT_STATE.md`. No code changed.
+
+## Phase 8 rev2: congratulations lands on the dashboard; no narrow band behind forms (your 2026-12-22 feedback)
+- **Congratulations:** the dashboard is now drawn behind the congratulations card (on a solid card so the text stays readable). Continue, or Esc, opens a fresh dashboard with updated numbers, so you no longer have to press Esc to get there.
+- How: the dashboard passes itself (`DashboardScreen.fresh()`) as a `Supplier<Screen> home` through `ListsScreen`/`SidequestsScreen` to `ListDetailScreen`/`SidequestDetailScreen`, which give it to `CongratsScreen` (constructor injection, no global state). The dashboard's own parent (none for K and /skyledger) is kept.
+- **Narrow dark band:** `ThemedScreen` has a new `showColumn()` (default true). The small forms (`FormScreen`, `ItemFormScreen`), the confirm dialogs and the congratulations screen turn it off, so only the soft background shows with the card on top. The wide list/dashboard screens are unchanged. I assumed this is what "they are still here" meant.
+- Build fixes (your two compile errors): the real `Screen` only has `init(int,int)`, and its `minecraft` and `font` fields are final and already set on every screen. `ThemedScreen.prepareAsBackdrop(w, h)` therefore just calls `init(w, h)`. My stand-in `Screen` had the wrong shape, which is why my check missed both.
+- Files changed: `ThemedScreen`, `CongratsScreen`, `FormScreen`, `ItemFormScreen`, `ConfirmDialogScreen`, `DashboardScreen`, `ListsScreen`, `SidequestsScreen`, `ListDetailScreen`, `SidequestDetailScreen`.
+- Checks: `-Xlint:all` clean against my stubs; 198 of 198 tests in my sandbox; layout checker 0 issues on every screen (the Congratulations entries only list the background dashboard's own text sitting behind the solid card, which is intended). Not seen in the game.
+
 ## Phase 8 follow-up: wider dialogs and merge screen (your 2026-12-22 feedback)
 - The confirmation dialogs (including the "complete list" confirmation) and the congratulations message were a fixed 300 wide. They now use about 60% of the window (`LayoutMath.dialogWidth`: 300 to 560, always inside the window), still centred.
 - The merge screen (Promote a sidequest: new list or merge into an existing one) now uses the same wide layout as the lists (about 86% of the window).
